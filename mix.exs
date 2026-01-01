@@ -13,7 +13,8 @@ defmodule Yotox.MixProject do
 
   def application do
     [
-      extra_applications: [:logger]
+      extra_applications: [:logger],
+      mod: {Yotox.Application, []}
     ]
   end
 
@@ -22,7 +23,8 @@ defmodule Yotox.MixProject do
       {:uniq, "~> 0.6.1"},
       {:req, "~> 0.5.6"},
       {:csv, "~> 3.2"},
-      {:floki, "~> 0.36.2"}
+      {:floki, "~> 0.36.2"},
+      {:ecto_sqlite3, "~> 0.17.3"}
     ]
   end
 end

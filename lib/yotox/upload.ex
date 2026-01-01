@@ -15,4 +15,3 @@ defmodule Yotox.Upload do
     :track_id
   ]
 end
-

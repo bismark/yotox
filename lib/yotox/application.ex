@@ -6,7 +6,9 @@ defmodule Yotox.Application do
   @impl true
   def start(_type, _args) do
     children = [
-      Yotox.ClubRepo
+      Yotox.ClubRepo,
+      Yotox.LibraryRepo,
+      Yotox.LibroRepo
     ]
 
     opts = [strategy: :one_for_one, name: Yotox.Supervisor]

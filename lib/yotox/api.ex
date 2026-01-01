@@ -247,7 +247,7 @@ defmodule Yotox.API do
   end
 
   def get_library(auth_info) do
-    url = @base_url <> "/card/family/library?view=groups&showdeleted=true"
+    url = @base_url <> "/card/family/library?showdeleted=true"
     headers = [{"authorization", "Bearer " <> auth_info.access_token}]
     Req.get!(url, headers: headers)
   end
