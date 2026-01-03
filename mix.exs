@@ -24,7 +24,12 @@ defmodule Yotox.MixProject do
       {:req, "~> 0.5.6"},
       {:csv, "~> 3.2"},
       {:floki, "~> 0.36.2"},
-      {:ecto_sqlite3, "~> 0.17.3"}
+      {:ecto_sqlite3, "~> 0.17.3"},
+      {:oban, "~> 2.18"},
+      {:phoenix, "~> 1.7"},
+      {:phoenix_html, "~> 4.1"},
+      {:bandit, "~> 1.5"},
+      {:jason, "~> 1.4"}
     ]
   end
 end

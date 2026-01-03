@@ -8,7 +8,9 @@ defmodule Yotox.Application do
     children = [
       Yotox.ClubRepo,
       Yotox.LibraryRepo,
-      Yotox.LibroRepo
+      Yotox.LibroRepo,
+      {Oban, Application.fetch_env!(:yotox, Oban)},
+      YotoxWeb.Endpoint
     ]
 
     opts = [strategy: :one_for_one, name: Yotox.Supervisor]

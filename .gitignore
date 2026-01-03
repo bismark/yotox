@@ -27,7 +27,7 @@ audible-*.tar
 
 /downloads
 /dumps
-.auth_info
+.*auth_info
 /data
 
 /dumps_backup

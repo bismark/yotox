@@ -1,6 +1,6 @@
 defmodule Yotox.LibroFMFormatter do
   @moduledoc """
-  Formats Libro.fm audiobook data from the database into CSV.
+  Formats Libro.fm audiobook data from the database into CSV or static HTML.
   """
 
   import Ecto.Query
@@ -9,6 +9,7 @@ defmodule Yotox.LibroFMFormatter do
   alias Yotox.Schemas.Audiobook
 
   @output_file "libro_fm_sale.csv"
+  @html_output_file "audiobooks.html"
 
   @headers [
     "ISBN",
@@ -45,6 +46,167 @@ defmodule Yotox.LibroFMFormatter do
 
     File.write!(output_file, csv)
     IO.puts("Exported #{length(rows)} books to #{output_file}")
+  end
+
+  @doc """
+  Exports audiobooks to a standalone HTML file with embedded Tabulator.
+  """
+  def export_html(opts \\ []) do
+    output_file = Keyword.get(opts, :output, @html_output_file)
+
+    {audiobooks, languages} = YotoxWeb.AudiobooksController.get_audiobook_data()
+    audiobooks_json = Jason.encode!(audiobooks)
+    languages_json = Jason.encode!(languages)
+    count = length(audiobooks)
+    generated_at = DateTime.utc_now() |> DateTime.to_iso8601()
+
+    html = build_static_html(audiobooks_json, languages_json, count, generated_at)
+
+    File.write!(output_file, html)
+    IO.puts("Exported #{count} books to #{output_file}")
+  end
+
+  defp build_static_html(audiobooks_json, languages_json, count, generated_at) do
+    """
+    <!DOCTYPE html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Libro.fm Price Tracker</title>
+        <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
+        <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+        <style>
+          * { box-sizing: border-box; }
+          body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f5f5;
+          }
+          h1 { margin: 0 0 20px 0; }
+          .stats {
+            margin-bottom: 15px;
+            color: #666;
+            font-size: 14px;
+          }
+          .subtitle {
+            font-size: 12px;
+            color: #666;
+            margin-top: 2px;
+          }
+          .on-sale { color: #16a34a; font-weight: 500; }
+          .off-sale { color: #dc2626; }
+          a { color: #2563eb; text-decoration: none; }
+          a:hover { text-decoration: underline; }
+          #audiobooks-table {
+            background: white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+          }
+          .generated-at {
+            margin-top: 20px;
+            font-size: 12px;
+            color: #999;
+          }
+        </style>
+      </head>
+      <body>
+        <h1>Libro.fm Price Tracker</h1>
+        <div class="stats">
+          Showing <span id="count">#{count}</span> audiobooks
+        </div>
+        <div id="audiobooks-table"></div>
+        <div class="generated-at">Generated: #{generated_at}</div>
+
+        <script id="audiobook-data" type="application/json">
+    #{audiobooks_json}
+        </script>
+        <script id="languages-data" type="application/json">
+    #{languages_json}
+        </script>
+
+        <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const audiobooks = JSON.parse(document.getElementById('audiobook-data').textContent);
+      const languages = JSON.parse(document.getElementById('languages-data').textContent);
+
+      function formatDuration(cell) {
+        const sec = cell.getValue();
+        if (!sec) return "-";
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        return h + "h " + m + "m";
+      }
+
+      function formatPrice(cell) {
+        const val = cell.getValue();
+        if (val == null) return "-";
+        return "$" + val.toFixed(2);
+      }
+
+      function formatDate(cell) {
+        const val = cell.getValue();
+        if (!val) return "-";
+        const d = new Date(val);
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      function formatHoursPerDollar(cell) {
+        const val = cell.getValue();
+        if (val == null) return "-";
+        return val.toFixed(2);
+      }
+
+      function formatStatus(cell) {
+        const val = cell.getValue();
+        if (val) {
+          return '<span class="on-sale">On Sale</span>';
+        } else {
+          return '<span class="off-sale">Off Sale</span>';
+        }
+      }
+
+      function titleFormatter(cell) {
+        const row = cell.getRow().getData();
+        let html = '<a href="' + row.link + '" target="_blank">' + cell.getValue() + '</a>';
+        if (row.subtitle) {
+          html += '<div class="subtitle">' + row.subtitle + '</div>';
+        }
+        return html;
+      }
+
+      const table = new Tabulator("#audiobooks-table", {
+        data: audiobooks,
+        layout: "fitColumns",
+        height: "calc(100vh - 150px)",
+        virtualDom: true,
+        resizableColumns: true,
+        movableColumns: true,
+        initialSort: [{ column: "sale_price", dir: "asc" }],
+        headerFilterPlaceholder: "Filter...",
+        columns: [
+          { title: "Title", field: "title", headerFilter: "input", formatter: titleFormatter, widthGrow: 2 },
+          { title: "Author", field: "author", headerFilter: "input", widthGrow: 1 },
+          { title: "Language", field: "language", headerFilter: "list", headerFilterParams: { values: languages, clearable: true } },
+          { title: "Sale Price", field: "sale_price", formatter: formatPrice, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+          { title: "Retail", field: "retail_price", formatter: formatPrice, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+          { title: "Lowest", field: "lowest_price", formatter: formatPrice, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+          { title: "Duration", field: "duration_seconds", formatter: formatDuration, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+          { title: "Hr/$", field: "hours_per_dollar", formatter: formatHoursPerDollar, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+          { title: "Series", field: "series_name", headerFilter: "input" },
+          { title: "#", field: "series_num", width: 50, hozAlign: "center" },
+          { title: "Status", field: "on_sale", formatter: formatStatus, headerFilter: "list", headerFilterParams: { values: { "true": "On Sale", "false": "Off Sale" }, clearable: true } },
+          { title: "Updated", field: "last_fetched_at", formatter: formatDate, sorter: "string" }
+        ],
+        dataFiltered: function(filters, rows) {
+          document.getElementById('count').textContent = rows.length;
+        }
+      });
+    });
+        </script>
+      </body>
+    </html>
+    """
   end
 
   defp load_book_data(audiobook) do
@@ -98,7 +260,7 @@ defmodule Yotox.LibroFMFormatter do
 
   defp hours_per_dollar(nil, _), do: nil
   defp hours_per_dollar(_, nil), do: nil
-  defp hours_per_dollar(_, 0.0), do: nil
+  defp hours_per_dollar(_, price) when price == 0.0, do: nil
   defp hours_per_dollar(seconds, price) do
     hours = seconds / 3600
     Float.round(hours / price, 2)

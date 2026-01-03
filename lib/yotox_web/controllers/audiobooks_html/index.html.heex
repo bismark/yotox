@@ -1,0 +1,94 @@
+<h1>Libro.fm Price Tracker</h1>
+
+<div class="stats">
+  Showing <span id="count"><%= @count %></span> audiobooks
+</div>
+
+<div id="audiobooks-table"></div>
+
+<script id="audiobook-data" type="application/json">
+<%= raw(@audiobooks_json) %>
+</script>
+<script id="languages-data" type="application/json">
+<%= raw(@languages_json) %>
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const audiobooks = JSON.parse(document.getElementById('audiobook-data').textContent);
+  const languages = JSON.parse(document.getElementById('languages-data').textContent);
+
+  function formatDuration(cell) {
+    const sec = cell.getValue();
+    if (!sec) return "-";
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    return h + "h " + m + "m";
+  }
+
+  function formatPrice(cell) {
+    const val = cell.getValue();
+    if (val == null) return "-";
+    return "$" + val.toFixed(2);
+  }
+
+  function formatDate(cell) {
+    const val = cell.getValue();
+    if (!val) return "-";
+    const d = new Date(val);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function formatHoursPerDollar(cell) {
+    const val = cell.getValue();
+    if (val == null) return "-";
+    return val.toFixed(2);
+  }
+
+  function formatStatus(cell) {
+    const val = cell.getValue();
+    if (val) {
+      return '<span class="on-sale">On Sale</span>';
+    } else {
+      return '<span class="off-sale">Off Sale</span>';
+    }
+  }
+
+  function titleFormatter(cell) {
+    const row = cell.getRow().getData();
+    let html = '<a href="' + row.link + '" target="_blank">' + cell.getValue() + '</a>';
+    if (row.subtitle) {
+      html += '<div class="subtitle">' + row.subtitle + '</div>';
+    }
+    return html;
+  }
+
+  const table = new Tabulator("#audiobooks-table", {
+    data: audiobooks,
+    layout: "fitColumns",
+    height: "calc(100vh - 150px)",
+    virtualDom: true,
+    resizableColumns: true,
+    movableColumns: true,
+    initialSort: [{ column: "sale_price", dir: "asc" }],
+    headerFilterPlaceholder: "Filter...",
+    columns: [
+      { title: "Title", field: "title", headerFilter: "input", formatter: titleFormatter, widthGrow: 2 },
+      { title: "Author", field: "author", headerFilter: "input", widthGrow: 1 },
+      { title: "Language", field: "language", headerFilter: "list", headerFilterParams: { values: languages, clearable: true } },
+      { title: "Sale Price", field: "sale_price", formatter: formatPrice, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+      { title: "Retail", field: "retail_price", formatter: formatPrice, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+      { title: "Lowest", field: "lowest_price", formatter: formatPrice, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+      { title: "Duration", field: "duration_seconds", formatter: formatDuration, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+      { title: "Hr/$", field: "hours_per_dollar", formatter: formatHoursPerDollar, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
+      { title: "Series", field: "series_name", headerFilter: "input" },
+      { title: "#", field: "series_num", width: 50, hozAlign: "center" },
+      { title: "Status", field: "on_sale", formatter: formatStatus, headerFilter: "list", headerFilterParams: { values: { "true": "On Sale", "false": "Off Sale" }, clearable: true } },
+      { title: "Updated", field: "last_fetched_at", formatter: formatDate, sorter: "string" }
+    ],
+    dataFiltered: function(filters, rows) {
+      document.getElementById('count').textContent = rows.length;
+    }
+  });
+});
+</script>

@@ -9,11 +9,12 @@ defmodule Yotox.Schemas.Audiobook do
   @primary_key false
 
   @required [:isbn, :title]
-  @optional [:author, :language, :series_name, :series_num, :description, :link, :duration_seconds, :last_fetched_at]
+  @optional [:subtitle, :author, :language, :series_name, :series_num, :description, :link, :duration_seconds, :last_fetched_at, :ignored, :ignore_reason]
 
   schema "audiobooks" do
     field :isbn, :integer, primary_key: true
     field :title, :string
+    field :subtitle, :string
     field :author, :string
     field :language, :string
     field :series_name, :string
@@ -22,6 +23,8 @@ defmodule Yotox.Schemas.Audiobook do
     field :link, :string
     field :duration_seconds, :integer
     field :last_fetched_at, :utc_datetime
+    field :ignored, :boolean, default: false
+    field :ignore_reason, :string
 
     has_many :price_observations, PriceObservation, foreign_key: :isbn, references: :isbn
 
