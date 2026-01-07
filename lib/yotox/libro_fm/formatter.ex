@@ -54,7 +54,17 @@ defmodule Yotox.LibroFM.Formatter do
   """
   def export_html(opts \\ []) do
     output_file = Keyword.get(opts, :output, @html_output_file)
+    html = render_html()
 
+    File.write!(output_file, html)
+    IO.puts("Exported to #{output_file}")
+  end
+
+
+  @doc """
+  Renders the audiobooks HTML page as a string.
+  """
+  def render_html do
     {audiobooks, languages} = YotoxWeb.AudiobooksController.get_audiobook_data()
 
     assigns = %{
@@ -64,29 +74,19 @@ defmodule Yotox.LibroFM.Formatter do
       inner_content: nil
     }
 
-    # Render the template
     inner_content =
       YotoxWeb.AudiobooksHTML.index(assigns)
       |> Phoenix.HTML.Safe.to_iodata()
       |> IO.iodata_to_binary()
 
-    # Render the layout with inner_content
-    html =
       YotoxWeb.Layouts.root(%{inner_content: {:safe, inner_content}})
       |> Phoenix.HTML.Safe.to_iodata()
       |> IO.iodata_to_binary()
-
-    File.write!(output_file, html)
-    IO.puts("Exported #{length(audiobooks)} books to #{output_file}")
   end
 
   defp load_book_data(audiobook) do
-    latest = Audiobook.latest_price(audiobook.isbn)
-    lowest = Audiobook.lowest_price(audiobook.isbn)
-    last_on_sale = Audiobook.last_on_sale(audiobook.isbn)
-
-    sale_price = decimal_to_float(latest && latest.sale_price)
-    retail_price = decimal_to_float(latest && latest.retail_price)
+    sale_price = decimal_to_float(audiobook.sale_price)
+    retail_price = decimal_to_float(audiobook.retail_price)
 
     %{
       isbn: audiobook.isbn,
@@ -97,8 +97,8 @@ defmodule Yotox.LibroFM.Formatter do
       member_price: member_price(sale_price),
       retail_price: retail_price,
       savings: savings(retail_price, sale_price),
-      lowest_ever: decimal_to_float(lowest),
-      last_on_sale: format_date(last_on_sale && last_on_sale.observed_at),
+      lowest_ever: decimal_to_float(audiobook.lowest_price),
+      last_on_sale: format_date(audiobook.last_sale_at),
       series_name: audiobook.series_name,
       series_num: audiobook.series_num,
       link: audiobook.link || "",

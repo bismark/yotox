@@ -1,8 +1,9 @@
-<h1>Libro.fm Price Tracker</h1>
+<h1>Libro.fm Children Audiobooks Price Tracker</h1>
+<div id="popover"></div>
 
 <div class="controls">
   <div class="search-wrapper">
-    <input type="text" id="search" placeholder="Search title or author..." />
+    <input type="text" id="search" placeholder="Search title, author, or ISBN..." />
     <button type="button" id="clear-search" class="clear-btn" hidden>&times;</button>
   </div>
   <select id="language-filter">
@@ -19,7 +20,7 @@
   <span class="count">Showing <span id="count">{@count}</span> audiobooks</span>
 </div>
 
-<div class="table-container">
+<div class="table-container" id="scroll-container">
   <table id="audiobooks-table">
     <thead>
       <tr>
@@ -28,7 +29,6 @@
         <th data-sort="language">Lang</th>
         <th data-sort="sale_price" class="num">Sale</th>
         <th data-sort="retail_price" class="num">Retail</th>
-        <th data-sort="lowest_price" class="num">Lowest</th>
         <th data-sort="duration_seconds" class="num">Duration</th>
         <th data-sort="hours_per_dollar" class="num">Hr/$</th>
         <th data-sort="series_name">Series</th>
@@ -36,22 +36,35 @@
         <th data-sort="on_sale">Status</th>
       </tr>
     </thead>
-    <tbody id="tbody"></tbody>
   </table>
+  <div id="virtual-container">
+    <div id="virtual-spacer"></div>
+    <table id="virtual-table">
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
 </div>
 
 <script>
   (function() {
     const audiobooks = <%= raw(@audiobooks_json) %>;
+
     const tbody = document.getElementById('tbody');
     const countEl = document.getElementById('count');
     const searchInput = document.getElementById('search');
     const clearBtn = document.getElementById('clear-search');
     const langFilter = document.getElementById('language-filter');
     const statusFilter = document.getElementById('status-filter');
+    const virtualContainer = document.getElementById('virtual-container');
+    const virtualSpacer = document.getElementById('virtual-spacer');
+    const virtualTable = document.getElementById('virtual-table');
+    const popover = document.getElementById('popover');
 
     let sortCol = 'sale_price';
-    let sortDir = 1; // 1 = asc, -1 = desc
+    let sortDir = 1;
+    let currentData = [];
+    const ROW_HEIGHT = 45; // approximate row height in pixels
+    const BUFFER = 5; // extra rows to render above/below viewport
 
     function formatPrice(val) {
       return val != null ? '$' + val.toFixed(2) : '-';
@@ -83,7 +96,8 @@
           const titleMatch = book.title?.toLowerCase().includes(search);
           const authorMatch = book.authors?.some(a => a.toLowerCase().includes(search));
           const seriesMatch = book.series_name?.toLowerCase().includes(search);
-          if (!titleMatch && !authorMatch && !seriesMatch) return false;
+          const isbnMatch = String(book.isbn).includes(search);
+          if (!titleMatch && !authorMatch && !seriesMatch && !isbnMatch) return false;
         }
         if (lang && book.language !== lang) return false;
         if (status === 'on_sale' && !book.on_sale) return false;
@@ -110,39 +124,65 @@
         let aVal = a[sortCol];
         let bVal = b[sortCol];
 
-        // Handle arrays (like authors) - sort by first element
         if (Array.isArray(aVal)) aVal = aVal[0] || '';
         if (Array.isArray(bVal)) bVal = bVal[0] || '';
 
-        // Handle nulls
         if (aVal == null && bVal == null) return 0;
         if (aVal == null) return 1;
         if (bVal == null) return -1;
 
-        // String comparison
         if (typeof aVal === 'string') {
           return aVal.localeCompare(bVal) * sortDir;
         }
-
-        // Number comparison
         return (aVal - bVal) * sortDir;
       });
     }
 
-    function renderRow(book) {
+    function formatDate(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    function buildPopoverContent(book) {
+      const updated = formatDate(book.last_fetched_at);
+      let lines = [];
+
+      if (book.lowest_price && book.sale_price > book.lowest_price) {
+        const lowest = formatPrice(book.lowest_price);
+        const lowestDate = formatDate(book.lowest_price_at);
+        lines.push(`<b>Lowest:</b> ${lowest} (${lowestDate})`);
+      }
+
+      if (!book.on_sale && book.last_sale_at) {
+        const lastSale = formatPrice(book.last_sale_price);
+        const lastSaleDate = formatDate(book.last_sale_at);
+        lines.push(`<b>Last sale:</b> ${lastSale} (${lastSaleDate})`);
+      }
+
+      lines.push(`<b>Updated:</b> ${updated}`);
+
+      return lines.join('<br>');
+    }
+
+    function renderInfoIcon(book, index) {
+      return `<span class="info-icon" data-index="${index}">ⓘ</span>`;
+    }
+
+    function renderRow(book, index) {
       const statusClass = book.on_sale ? 'on-sale' : 'off-sale';
       const statusText = book.on_sale ? 'On Sale' : 'Off Sale';
 
       return `<tr>
         <td class="title-cell">
           <a href="${escapeHtml(book.link)}" target="_blank">${escapeHtml(book.title)}</a>
+          ${renderInfoIcon(book, index)}
           ${book.subtitle ? '<div class="subtitle">' + escapeHtml(book.subtitle) + '</div>' : ''}
         </td>
         <td>${renderAuthors(book.authors)}</td>
         <td>${escapeHtml(book.language) || '-'}</td>
         <td class="num">${formatPrice(book.sale_price)}</td>
         <td class="num">${formatPrice(book.retail_price)}</td>
-        <td class="num">${formatPrice(book.lowest_price)}</td>
         <td class="num">${formatDuration(book.duration_seconds)}</td>
         <td class="num">${book.hours_per_dollar?.toFixed(2) || '-'}</td>
         <td>${book.series_name ? `<a href="#" class="filter-link" data-filter="${escapeHtml(book.series_name)}">${escapeHtml(book.series_name)}</a>` : '-'}</td>
@@ -151,12 +191,27 @@
       </tr>`;
     }
 
+    function renderVisibleRows() {
+      const scrollTop = virtualContainer.scrollTop;
+      const viewportHeight = virtualContainer.clientHeight;
+
+      const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - BUFFER);
+      const endIndex = Math.min(currentData.length, Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + BUFFER);
+
+      const visibleData = currentData.slice(startIndex, endIndex);
+      tbody.innerHTML = visibleData.map((book, i) => renderRow(book, startIndex + i)).join('');
+
+      // Position the table to show correct rows
+      virtualTable.style.transform = `translateY(${startIndex * ROW_HEIGHT}px)`;
+    }
+
     function render() {
       const filtered = getFilteredData();
-      const sorted = getSortedData(filtered);
+      currentData = getSortedData(filtered);
 
-      tbody.innerHTML = sorted.map(renderRow).join('');
-      countEl.textContent = sorted.length;
+      // Set spacer height to create scrollable area
+      virtualSpacer.style.height = (currentData.length * ROW_HEIGHT) + 'px';
+      countEl.textContent = currentData.length;
 
       // Update header sort indicators
       document.querySelectorAll('th[data-sort]').forEach(th => {
@@ -165,7 +220,14 @@
           th.classList.add(sortDir === 1 ? 'sort-asc' : 'sort-desc');
         }
       });
+
+      // Reset scroll and render visible rows
+      virtualContainer.scrollTop = 0;
+      renderVisibleRows();
     }
+
+    // Virtual scroll handler
+    virtualContainer.addEventListener('scroll', renderVisibleRows);
 
     // Event listeners
     searchInput.addEventListener('input', () => { updateClearButton(); render(); });
@@ -199,6 +261,28 @@
         render();
       });
     });
+
+    // Popover handling
+    tbody.addEventListener('mouseenter', (e) => {
+      const icon = e.target.closest('.info-icon');
+      if (!icon) return;
+      const index = parseInt(icon.dataset.index, 10);
+      const book = currentData[index];
+      if (!book) return;
+
+      popover.innerHTML = buildPopoverContent(book);
+      popover.style.display = 'block';
+
+      const rect = icon.getBoundingClientRect();
+      popover.style.left = rect.left + 'px';
+      popover.style.top = (rect.bottom + 4) + 'px';
+    }, true);
+
+    tbody.addEventListener('mouseleave', (e) => {
+      if (e.target.closest('.info-icon')) {
+        popover.style.display = 'none';
+      }
+    }, true);
 
     // Initial render
     render();

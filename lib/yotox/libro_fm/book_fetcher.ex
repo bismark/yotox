@@ -7,7 +7,6 @@ defmodule Yotox.LibroFM.BookFetcher do
   alias Yotox.LibroFM.Api
   alias Yotox.LibroRepo
   alias Yotox.Schemas.Audiobook
-  alias Yotox.Schemas.PriceObservation
 
   @type fetch_result :: :ok | {:error, String.t()}
 
@@ -41,18 +40,96 @@ defmodule Yotox.LibroFM.BookFetcher do
         last_fetched_at: now
       }
 
-      audiobook = upsert_audiobook(audiobook_attrs)
-      record_price_if_changed(audiobook.isbn, sale_price, retail_price, is_on_sale, now)
-
+      upsert_audiobook_with_price(audiobook_attrs, sale_price, retail_price, is_on_sale, now)
       :ok
     end
   end
 
   @doc """
-  Upserts an audiobook record.
+  Updates price fields for an existing audiobook.
+  Used by VerifyBookPriceWorker to check if books went off-sale.
   """
-  @spec upsert_audiobook(map()) :: Audiobook.t()
-  def upsert_audiobook(attrs) do
+  @spec update_price(integer(), Decimal.t() | nil, Decimal.t() | nil, boolean()) :: :ok | :skip
+  def update_price(_isbn, nil, _retail_price, _is_on_sale), do: :skip
+  def update_price(_isbn, _sale_price, nil, _is_on_sale), do: :skip
+
+  def update_price(isbn, sale_price, retail_price, is_on_sale) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    case LibroRepo.get(Audiobook, isbn) do
+      nil ->
+        :skip
+
+      audiobook ->
+        price_attrs = build_price_attrs(audiobook, sale_price, retail_price, is_on_sale, now)
+
+        audiobook
+        |> Audiobook.changeset(price_attrs)
+        |> LibroRepo.update!()
+
+        :ok
+    end
+  end
+
+  defp upsert_audiobook_with_price(attrs, nil, _retail_price, _is_on_sale, _now) do
+    upsert_audiobook(attrs)
+  end
+
+  defp upsert_audiobook_with_price(attrs, _sale_price, nil, _is_on_sale, _now) do
+    upsert_audiobook(attrs)
+  end
+
+  defp upsert_audiobook_with_price(attrs, sale_price, retail_price, is_on_sale, now) do
+    existing = LibroRepo.get(Audiobook, attrs.isbn)
+    price_attrs = build_price_attrs(existing, sale_price, retail_price, is_on_sale, now)
+    full_attrs = Map.merge(attrs, price_attrs)
+
+    case existing do
+      nil ->
+        %Audiobook{}
+        |> Audiobook.changeset(full_attrs)
+        |> LibroRepo.insert!()
+
+      audiobook ->
+        audiobook
+        |> Audiobook.changeset(full_attrs)
+        |> LibroRepo.update!()
+    end
+  end
+
+  defp build_price_attrs(existing, sale_price, retail_price, is_on_sale, now) do
+    base_attrs = %{
+      sale_price: sale_price,
+      retail_price: retail_price,
+      on_sale: is_on_sale,
+      price_updated_at: now
+    }
+
+    # Update lowest price if this is the new low
+    lowest_attrs =
+      if is_nil(existing) or is_nil(existing.lowest_price) or
+           Decimal.lt?(sale_price, existing.lowest_price) do
+        %{lowest_price: sale_price, lowest_price_at: now}
+      else
+        %{}
+      end
+
+    # Update last_sale if going off-sale (and was on sale)
+    last_sale_attrs =
+      if not is_on_sale and (is_nil(existing) or existing.on_sale == true) do
+        # Use the current sale price as the last sale price
+        price = if existing && existing.sale_price, do: existing.sale_price, else: sale_price
+        %{last_sale_price: price, last_sale_at: now}
+      else
+        %{}
+      end
+
+    base_attrs
+    |> Map.merge(lowest_attrs)
+    |> Map.merge(last_sale_attrs)
+  end
+
+  defp upsert_audiobook(attrs) do
     case LibroRepo.get(Audiobook, attrs.isbn) do
       nil ->
         %Audiobook{}
@@ -66,11 +143,7 @@ defmodule Yotox.LibroFM.BookFetcher do
     end
   end
 
-  @doc """
-  Marks a book as not found/ignored.
-  """
-  @spec mark_not_found(integer()) :: Audiobook.t()
-  def mark_not_found(isbn) do
+  defp mark_not_found(isbn) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
     case LibroRepo.get(Audiobook, isbn) do
@@ -93,45 +166,6 @@ defmodule Yotox.LibroFM.BookFetcher do
           last_fetched_at: now
         })
         |> LibroRepo.update!()
-    end
-  end
-
-  @doc """
-  Records a price observation if the price or status changed.
-  Returns :ok, :skip, or :inserted.
-  """
-  @spec record_price_if_changed(
-          integer(),
-          Decimal.t() | nil,
-          Decimal.t() | nil,
-          boolean(),
-          DateTime.t()
-        ) :: :ok | :skip | :inserted
-  def record_price_if_changed(_isbn, nil, _retail_price, _is_on_sale, _now), do: :skip
-
-  def record_price_if_changed(isbn, sale_price, retail_price, is_on_sale, now) do
-    latest = Audiobook.latest_price(isbn)
-
-    should_insert =
-      is_nil(latest) or
-        latest.on_sale != is_on_sale or
-        not Decimal.eq?(latest.sale_price || Decimal.new(0), sale_price) or
-        not Decimal.eq?(latest.retail_price || Decimal.new(0), retail_price || Decimal.new(0))
-
-    if should_insert do
-      %PriceObservation{}
-      |> PriceObservation.changeset(%{
-        isbn: isbn,
-        sale_price: sale_price,
-        retail_price: retail_price,
-        on_sale: is_on_sale,
-        observed_at: now
-      })
-      |> LibroRepo.insert!()
-
-      :inserted
-    else
-      :ok
     end
   end
 
