@@ -1,4 +1,4 @@
-defmodule Yotox.Workers.FetchGenrePageWorker do
+defmodule Yotox.LibroFM.Workers.FetchGenrePageWorker do
   @moduledoc """
   Fetches a single page of the Libro.fm genre listing.
   Enqueues FetchBookWorker jobs for each ISBN found.
@@ -6,22 +6,29 @@ defmodule Yotox.Workers.FetchGenrePageWorker do
 
   use Oban.Worker, queue: :libro, max_attempts: 3
 
-  alias Yotox.Workers.FetchBookWorker
-  alias Yotox.Workers.CheckOffSaleWorker
+  alias Yotox.LibroFM.Api
+  alias Yotox.LibroFM.Workers.FetchBookWorker
+  alias Yotox.LibroFM.Workers.CheckOffSaleWorker
 
-  @base_url "https://libro.fm"
   @seconds_between_books 2
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"page" => page, "genre_id" => genre_id, "scrape_started_at" => scrape_started_at}}) do
+  def perform(%Oban.Job{
+        args: %{"page" => page, "genre_id" => genre_id, "scrape_started_at" => scrape_started_at}
+      }) do
     IO.puts("[FetchGenrePageWorker] Fetching page #{page} of genre #{genre_id}...")
 
-    response = fetch_genre_page(genre_id, page)
+    response = Api.fetch_genre_page(genre_id, page: page, on_sale: true)
     %{"audiobook_collection" => collection} = response
-    %{"audiobooks" => audiobooks, "page" => current_page, "total_pages" => total_pages} = collection
+
+    %{"audiobooks" => audiobooks, "page" => current_page, "total_pages" => total_pages} =
+      collection
 
     isbns = Enum.map(audiobooks, & &1["isbn"])
-    IO.puts("[FetchGenrePageWorker] Page #{current_page}/#{total_pages}, found #{length(isbns)} books")
+
+    IO.puts(
+      "[FetchGenrePageWorker] Page #{current_page}/#{total_pages}, found #{length(isbns)} books"
+    )
 
     # Enqueue book fetch jobs, spread out over time
     isbns
@@ -49,16 +56,11 @@ defmodule Yotox.Workers.FetchGenrePageWorker do
       |> CheckOffSaleWorker.new(schedule_in: delay)
       |> Oban.insert!()
 
-      IO.puts("[FetchGenrePageWorker] All pages fetched! CheckOffSaleWorker scheduled in #{delay}s")
+      IO.puts(
+        "[FetchGenrePageWorker] All pages fetched! CheckOffSaleWorker scheduled in #{delay}s"
+      )
     end
 
     :ok
-  end
-
-  defp fetch_genre_page(genre_id, page) do
-    url = "#{@base_url}/api/v10/explore/genres/#{genre_id}"
-    params = [on_sale: "true", page: page]
-
-    Req.get!(url, params: params).body
   end
 end

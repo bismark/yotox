@@ -27,6 +27,7 @@ defmodule Yotox.MixProject do
       {:ecto_sqlite3, "~> 0.17.3"},
       {:oban, "~> 2.18"},
       {:phoenix, "~> 1.7"},
+      {:phoenix_live_view, "~> 1.0"},
       {:phoenix_html, "~> 4.1"},
       {:bandit, "~> 1.5"},
       {:jason, "~> 1.4"}

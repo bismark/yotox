@@ -1,94 +1,206 @@
 <h1>Libro.fm Price Tracker</h1>
 
-<div class="stats">
-  Showing <span id="count"><%= @count %></span> audiobooks
+<div class="controls">
+  <div class="search-wrapper">
+    <input type="text" id="search" placeholder="Search title or author..." />
+    <button type="button" id="clear-search" class="clear-btn" hidden>&times;</button>
+  </div>
+  <select id="language-filter">
+    <option value="">All Languages</option>
+    <%= for lang <- @languages do %>
+      <option value={lang}>{lang}</option>
+    <% end %>
+  </select>
+  <select id="status-filter">
+    <option value="">All</option>
+    <option value="on_sale">On Sale</option>
+    <option value="off_sale">Off Sale</option>
+  </select>
+  <span class="count">Showing <span id="count">{@count}</span> audiobooks</span>
 </div>
 
-<div id="audiobooks-table"></div>
-
-<script id="audiobook-data" type="application/json">
-<%= raw(@audiobooks_json) %>
-</script>
-<script id="languages-data" type="application/json">
-<%= raw(@languages_json) %>
-</script>
+<div class="table-container">
+  <table id="audiobooks-table">
+    <thead>
+      <tr>
+        <th data-sort="title">Title</th>
+        <th data-sort="authors">Author</th>
+        <th data-sort="language">Lang</th>
+        <th data-sort="sale_price" class="num">Sale</th>
+        <th data-sort="retail_price" class="num">Retail</th>
+        <th data-sort="lowest_price" class="num">Lowest</th>
+        <th data-sort="duration_seconds" class="num">Duration</th>
+        <th data-sort="hours_per_dollar" class="num">Hr/$</th>
+        <th data-sort="series_name">Series</th>
+        <th data-sort="series_num" class="num">#</th>
+        <th data-sort="on_sale">Status</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-  const audiobooks = JSON.parse(document.getElementById('audiobook-data').textContent);
-  const languages = JSON.parse(document.getElementById('languages-data').textContent);
+  (function() {
+    const audiobooks = <%= raw(@audiobooks_json) %>;
+    const tbody = document.getElementById('tbody');
+    const countEl = document.getElementById('count');
+    const searchInput = document.getElementById('search');
+    const clearBtn = document.getElementById('clear-search');
+    const langFilter = document.getElementById('language-filter');
+    const statusFilter = document.getElementById('status-filter');
 
-  function formatDuration(cell) {
-    const sec = cell.getValue();
-    if (!sec) return "-";
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    return h + "h " + m + "m";
-  }
+    let sortCol = 'sale_price';
+    let sortDir = 1; // 1 = asc, -1 = desc
 
-  function formatPrice(cell) {
-    const val = cell.getValue();
-    if (val == null) return "-";
-    return "$" + val.toFixed(2);
-  }
-
-  function formatDate(cell) {
-    const val = cell.getValue();
-    if (!val) return "-";
-    const d = new Date(val);
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  }
-
-  function formatHoursPerDollar(cell) {
-    const val = cell.getValue();
-    if (val == null) return "-";
-    return val.toFixed(2);
-  }
-
-  function formatStatus(cell) {
-    const val = cell.getValue();
-    if (val) {
-      return '<span class="on-sale">On Sale</span>';
-    } else {
-      return '<span class="off-sale">Off Sale</span>';
+    function formatPrice(val) {
+      return val != null ? '$' + val.toFixed(2) : '-';
     }
-  }
 
-  function titleFormatter(cell) {
-    const row = cell.getRow().getData();
-    let html = '<a href="' + row.link + '" target="_blank">' + cell.getValue() + '</a>';
-    if (row.subtitle) {
-      html += '<div class="subtitle">' + row.subtitle + '</div>';
+    function formatDuration(sec) {
+      if (!sec) return '-';
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      return h + 'h ' + m + 'm';
     }
-    return html;
-  }
 
-  const table = new Tabulator("#audiobooks-table", {
-    data: audiobooks,
-    layout: "fitColumns",
-    height: "calc(100vh - 150px)",
-    virtualDom: true,
-    resizableColumns: true,
-    movableColumns: true,
-    initialSort: [{ column: "sale_price", dir: "asc" }],
-    headerFilterPlaceholder: "Filter...",
-    columns: [
-      { title: "Title", field: "title", headerFilter: "input", formatter: titleFormatter, widthGrow: 2 },
-      { title: "Author", field: "author", headerFilter: "input", widthGrow: 1 },
-      { title: "Language", field: "language", headerFilter: "list", headerFilterParams: { values: languages, clearable: true } },
-      { title: "Sale Price", field: "sale_price", formatter: formatPrice, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
-      { title: "Retail", field: "retail_price", formatter: formatPrice, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
-      { title: "Lowest", field: "lowest_price", formatter: formatPrice, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
-      { title: "Duration", field: "duration_seconds", formatter: formatDuration, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
-      { title: "Hr/$", field: "hours_per_dollar", formatter: formatHoursPerDollar, sorter: "number", hozAlign: "right", headerHozAlign: "right" },
-      { title: "Series", field: "series_name", headerFilter: "input" },
-      { title: "#", field: "series_num", width: 50, hozAlign: "center" },
-      { title: "Status", field: "on_sale", formatter: formatStatus, headerFilter: "list", headerFilterParams: { values: { "true": "On Sale", "false": "Off Sale" }, clearable: true } },
-      { title: "Updated", field: "last_fetched_at", formatter: formatDate, sorter: "string" }
-    ],
-    dataFiltered: function(filters, rows) {
-      document.getElementById('count').textContent = rows.length;
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
-  });
-});
+
+    function updateClearButton() {
+      clearBtn.hidden = !searchInput.value;
+    }
+
+    function getFilteredData() {
+      const search = searchInput.value.toLowerCase();
+      const lang = langFilter.value;
+      const status = statusFilter.value;
+
+      return audiobooks.filter(book => {
+        if (search) {
+          const titleMatch = book.title?.toLowerCase().includes(search);
+          const authorMatch = book.authors?.some(a => a.toLowerCase().includes(search));
+          const seriesMatch = book.series_name?.toLowerCase().includes(search);
+          if (!titleMatch && !authorMatch && !seriesMatch) return false;
+        }
+        if (lang && book.language !== lang) return false;
+        if (status === 'on_sale' && !book.on_sale) return false;
+        if (status === 'off_sale' && book.on_sale) return false;
+        return true;
+      });
+    }
+
+    function filterBy(name) {
+      searchInput.value = name;
+      updateClearButton();
+      render();
+    }
+
+    function renderAuthors(authors) {
+      if (!authors || authors.length === 0) return '-';
+      return authors.map(a =>
+        `<a href="#" class="filter-link" data-filter="${escapeHtml(a)}">${escapeHtml(a)}</a>`
+      ).join(', ');
+    }
+
+    function getSortedData(data) {
+      return [...data].sort((a, b) => {
+        let aVal = a[sortCol];
+        let bVal = b[sortCol];
+
+        // Handle arrays (like authors) - sort by first element
+        if (Array.isArray(aVal)) aVal = aVal[0] || '';
+        if (Array.isArray(bVal)) bVal = bVal[0] || '';
+
+        // Handle nulls
+        if (aVal == null && bVal == null) return 0;
+        if (aVal == null) return 1;
+        if (bVal == null) return -1;
+
+        // String comparison
+        if (typeof aVal === 'string') {
+          return aVal.localeCompare(bVal) * sortDir;
+        }
+
+        // Number comparison
+        return (aVal - bVal) * sortDir;
+      });
+    }
+
+    function renderRow(book) {
+      const statusClass = book.on_sale ? 'on-sale' : 'off-sale';
+      const statusText = book.on_sale ? 'On Sale' : 'Off Sale';
+
+      return `<tr>
+        <td class="title-cell">
+          <a href="${escapeHtml(book.link)}" target="_blank">${escapeHtml(book.title)}</a>
+          ${book.subtitle ? '<div class="subtitle">' + escapeHtml(book.subtitle) + '</div>' : ''}
+        </td>
+        <td>${renderAuthors(book.authors)}</td>
+        <td>${escapeHtml(book.language) || '-'}</td>
+        <td class="num">${formatPrice(book.sale_price)}</td>
+        <td class="num">${formatPrice(book.retail_price)}</td>
+        <td class="num">${formatPrice(book.lowest_price)}</td>
+        <td class="num">${formatDuration(book.duration_seconds)}</td>
+        <td class="num">${book.hours_per_dollar?.toFixed(2) || '-'}</td>
+        <td>${book.series_name ? `<a href="#" class="filter-link" data-filter="${escapeHtml(book.series_name)}">${escapeHtml(book.series_name)}</a>` : '-'}</td>
+        <td class="num">${escapeHtml(book.series_num) || '-'}</td>
+        <td class="${statusClass}">${statusText}</td>
+      </tr>`;
+    }
+
+    function render() {
+      const filtered = getFilteredData();
+      const sorted = getSortedData(filtered);
+
+      tbody.innerHTML = sorted.map(renderRow).join('');
+      countEl.textContent = sorted.length;
+
+      // Update header sort indicators
+      document.querySelectorAll('th[data-sort]').forEach(th => {
+        th.classList.remove('sort-asc', 'sort-desc');
+        if (th.dataset.sort === sortCol) {
+          th.classList.add(sortDir === 1 ? 'sort-asc' : 'sort-desc');
+        }
+      });
+    }
+
+    // Event listeners
+    searchInput.addEventListener('input', () => { updateClearButton(); render(); });
+    clearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      updateClearButton();
+      render();
+    });
+    langFilter.addEventListener('change', render);
+    statusFilter.addEventListener('change', render);
+
+    // Event delegation for filter links
+    tbody.addEventListener('click', (e) => {
+      const link = e.target.closest('.filter-link');
+      if (link) {
+        e.preventDefault();
+        filterBy(link.dataset.filter);
+      }
+    });
+
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+      th.style.cursor = 'pointer';
+      th.addEventListener('click', () => {
+        const col = th.dataset.sort;
+        if (sortCol === col) {
+          sortDir *= -1;
+        } else {
+          sortCol = col;
+          sortDir = 1;
+        }
+        render();
+      });
+    });
+
+    // Initial render
+    render();
+  })();
 </script>

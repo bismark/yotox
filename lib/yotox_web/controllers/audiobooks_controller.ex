@@ -15,7 +15,7 @@ defmodule YotoxWeb.AudiobooksController do
 
     render(conn, :index,
       audiobooks_json: Jason.encode!(audiobooks),
-      languages_json: Jason.encode!(languages),
+      languages: languages,
       count: length(audiobooks)
     )
   end
@@ -86,6 +86,7 @@ defmodule YotoxWeb.AudiobooksController do
         hours_per_dollar =
           if row.duration_seconds && row.sale_price do
             sale_price_float = Decimal.to_float(row.sale_price)
+
             if sale_price_float > 0 do
               hours = row.duration_seconds / 3600
               Float.round(hours / sale_price_float, 2)
@@ -96,7 +97,7 @@ defmodule YotoxWeb.AudiobooksController do
           isbn: row.isbn,
           title: row.title,
           subtitle: row.subtitle,
-          author: row.author,
+          authors: parse_authors(row.author),
           language: row.language,
           series_name: row.series_name,
           series_num: row.series_num,
@@ -121,5 +122,15 @@ defmodule YotoxWeb.AudiobooksController do
       |> Enum.sort()
 
     {audiobooks, languages}
+  end
+
+  defp parse_authors(nil), do: []
+  defp parse_authors(""), do: []
+
+  defp parse_authors(author_string) do
+    author_string
+    |> String.split(", ")
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
   end
 end

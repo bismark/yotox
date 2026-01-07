@@ -4,8 +4,6 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Libro.fm Price Tracker</title>
-    <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
-    <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
     <style>
       * { box-sizing: border-box; }
       body {
@@ -13,29 +11,87 @@
         margin: 0;
         padding: 20px;
         background: #f5f5f5;
-      }
-      h1 { margin: 0 0 20px 0; }
-      .stats {
-        margin-bottom: 15px;
-        color: #666;
         font-size: 14px;
       }
-      .subtitle {
-        font-size: 12px;
-        color: #666;
-        margin-top: 2px;
+      h1 { margin: 0 0 15px 0; }
+      .controls {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-bottom: 15px;
+        flex-wrap: wrap;
       }
+      .controls input, .controls select {
+        padding: 6px 10px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        font-size: 14px;
+      }
+      .controls input { width: 250px; }
+      .search-wrapper { position: relative; display: inline-block; }
+      .search-wrapper input { padding-right: 24px; }
+      .clear-btn {
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: none;
+        background: none;
+        font-size: 18px;
+        color: #999;
+        cursor: pointer;
+        padding: 0 4px;
+        line-height: 1;
+      }
+      .clear-btn:hover { color: #333; }
+      .count { color: #666; margin-left: auto; }
+      .table-container {
+        background: white;
+        border-radius: 4px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th, td {
+        padding: 8px 12px;
+        text-align: left;
+        border-bottom: 1px solid #eee;
+      }
+      th {
+        background: #f8f8f8;
+        font-weight: 600;
+        position: sticky;
+        top: 0;
+        user-select: none;
+      }
+      th[data-sort]:hover { background: #eee; }
+      th[data-sort] { white-space: nowrap; padding-right: 18px; position: relative; }
+      th.sort-asc::after,
+      th.sort-desc::after {
+        position: absolute;
+        right: 4px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 9px;
+      }
+      th.sort-asc::after { content: '▲'; }
+      th.sort-desc::after { content: '▼'; }
+      th.num, td.num { text-align: right; }
+      tr:hover { background: #fafafa; }
+      .title-cell { min-width: 250px; }
+      .subtitle { font-size: 12px; color: #666; margin-top: 2px; }
       .on-sale { color: #16a34a; font-weight: 500; }
       .off-sale { color: #dc2626; }
       a { color: #2563eb; text-decoration: none; }
       a:hover { text-decoration: underline; }
-      #audiobooks-table {
-        background: white;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-      }
+      .filter-link { color: #6b7280; }
+      .filter-link:hover { color: #2563eb; }
     </style>
   </head>
   <body>
-    <%= @inner_content %>
+    {@inner_content}
   </body>
 </html>
