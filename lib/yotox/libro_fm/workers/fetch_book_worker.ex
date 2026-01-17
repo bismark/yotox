@@ -10,11 +10,22 @@ defmodule Yotox.LibroFM.Workers.FetchBookWorker do
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"isbn" => isbn}}) do
     isbn = if is_binary(isbn), do: String.to_integer(isbn), else: isbn
-    IO.puts("[FetchBookWorker] Fetching #{isbn}...")
 
     case BookFetcher.fetch_and_store(isbn) do
-      :ok ->
-        IO.puts("[FetchBookWorker] #{isbn} -> Done")
+      {:ok, :new} ->
+        IO.puts("[FetchBookWorker] #{isbn} -> NEW")
+        :ok
+
+      {:ok, :price_changed} ->
+        IO.puts("[FetchBookWorker] #{isbn} -> PRICE CHANGED")
+        :ok
+
+      {:ok, :price_same} ->
+        IO.puts("[FetchBookWorker] #{isbn} -> price same")
+        :ok
+
+      {:ok, :no_price} ->
+        IO.puts("[FetchBookWorker] #{isbn} -> no price data")
         :ok
 
       {:error, reason} ->

@@ -30,7 +30,8 @@ defmodule Yotox.MixProject do
       {:phoenix_live_view, "~> 1.0"},
       {:phoenix_html, "~> 4.1"},
       {:bandit, "~> 1.5"},
-      {:jason, "~> 1.4"}
+      {:jason, "~> 1.4"},
+      {:b3, "~> 0.1.0"}
     ]
   end
 end

@@ -60,6 +60,20 @@ defmodule Yotox.LibroFM.Formatter do
     IO.puts("Exported to #{output_file}")
   end
 
+  @doc """
+  Exports audiobooks to a zip file containing index.html.
+  Ready for upload to Cloudflare Pages or similar static hosting.
+  """
+  def export_zip(opts \\ []) do
+    output_file = Keyword.get(opts, :output, "libro.zip")
+    html = render_html()
+
+    {:ok, {_filename, zip_data}} =
+      :zip.create(String.to_charlist(output_file), [{~c"index.html", html}], [:memory])
+
+    File.write!(output_file, zip_data)
+    IO.puts("Exported to #{output_file}")
+  end
 
   @doc """
   Renders the audiobooks HTML page as a string.
@@ -71,6 +85,7 @@ defmodule Yotox.LibroFM.Formatter do
       audiobooks_json: Jason.encode!(audiobooks),
       languages: languages,
       count: length(audiobooks),
+      deployed_at: DateTime.utc_now() |> Calendar.strftime("%b %-d, %Y"),
       inner_content: nil
     }
 
@@ -79,9 +94,9 @@ defmodule Yotox.LibroFM.Formatter do
       |> Phoenix.HTML.Safe.to_iodata()
       |> IO.iodata_to_binary()
 
-      YotoxWeb.Layouts.root(%{inner_content: {:safe, inner_content}})
-      |> Phoenix.HTML.Safe.to_iodata()
-      |> IO.iodata_to_binary()
+    YotoxWeb.Layouts.root(%{inner_content: {:safe, inner_content}})
+    |> Phoenix.HTML.Safe.to_iodata()
+    |> IO.iodata_to_binary()
   end
 
   defp load_book_data(audiobook) do
@@ -104,7 +119,8 @@ defmodule Yotox.LibroFM.Formatter do
       link: audiobook.link || "",
       duration: format_duration(audiobook.duration_seconds),
       hours_per_dollar: hours_per_dollar(audiobook.duration_seconds, sale_price),
-      description: strip_html(audiobook.description || "")
+      description: strip_html(audiobook.description || ""),
+      price_updated: format_date(audiobook.price_updated_at)
     }
   end
 

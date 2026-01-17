@@ -21,14 +21,15 @@ defmodule Yotox.LibroFM.Workers.VerifyBookPriceWorker do
       IO.puts("[VerifyBookPriceWorker] #{isbn} -> Skipping (not found or already off sale)")
       :ok
     else
-      IO.puts("[VerifyBookPriceWorker] #{isbn} -> Verifying current price...")
-
       {sale_price, retail_price, is_on_sale} = Api.fetch_prices(isbn)
 
-      case BookFetcher.update_price(isbn, sale_price, retail_price, is_on_sale) do
-        :ok ->
-          status = if is_on_sale, do: "still on sale", else: "OFF SALE"
+      case BookFetcher.update_price(audiobook, sale_price, retail_price, is_on_sale) do
+        {:ok, :price_changed} ->
+          status = if is_on_sale, do: "PRICE CHANGED (still on sale)", else: "OFF SALE"
           IO.puts("[VerifyBookPriceWorker] #{isbn} -> #{status} @ $#{sale_price}")
+
+        {:ok, :price_same} ->
+          IO.puts("[VerifyBookPriceWorker] #{isbn} -> still on sale @ $#{sale_price}")
 
         :skip ->
           IO.puts("[VerifyBookPriceWorker] #{isbn} -> skipped (no price data)")

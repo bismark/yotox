@@ -15,7 +15,8 @@ defmodule YotoxWeb.AudiobooksController do
     render(conn, :index,
       audiobooks_json: Jason.encode!(audiobooks),
       languages: languages,
-      count: length(audiobooks)
+      count: length(audiobooks),
+      deployed_at: DateTime.utc_now() |> Calendar.strftime("%b %-d, %Y")
     )
   end
 
@@ -48,7 +49,8 @@ defmodule YotoxWeb.AudiobooksController do
           series_num: a.series_num,
           link: a.link,
           duration_seconds: a.duration_seconds,
-          last_fetched_at: a.price_updated_at && DateTime.to_iso8601(a.price_updated_at),
+          price_updated_at: a.price_updated_at && DateTime.to_iso8601(a.price_updated_at),
+          last_fetched_at: a.last_fetched_at && DateTime.to_iso8601(a.last_fetched_at),
           sale_price: a.sale_price && Decimal.to_float(a.sale_price),
           retail_price: a.retail_price && Decimal.to_float(a.retail_price),
           lowest_price: a.lowest_price && Decimal.to_float(a.lowest_price),

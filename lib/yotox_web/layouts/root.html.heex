@@ -84,14 +84,29 @@
       }
       .clear-btn:hover { color: var(--text-primary); }
       .count { color: var(--text-secondary); margin-left: auto; }
-      .table-container {
+      .export-buttons { display: flex; gap: 8px; margin-left: 16px; }
+      .export-buttons button {
+        padding: 6px 12px;
+        border: 1px solid var(--border-color);
+        border-radius: 4px;
+        background: var(--bg-card);
+        color: var(--text-primary);
+        cursor: pointer;
+        font-size: 14px;
+      }
+      .export-buttons button:hover { background: var(--bg-hover); }
+      .table-wrapper {
         background: var(--bg-card);
         border-radius: 4px;
         box-shadow: 0 1px 3px var(--shadow);
-        overflow: hidden;
+        overflow-x: auto;
+        max-height: calc(100vh - 140px);
+      }
+      .table-container {
         display: flex;
         flex-direction: column;
-        max-height: calc(100vh - 140px);
+        min-width: 1100px;
+        height: 100%;
       }
       #audiobooks-table { flex-shrink: 0; }
       #virtual-container {
@@ -108,6 +123,7 @@
       }
       table {
         width: 100%;
+        min-width: 1100px;
         border-collapse: collapse;
         table-layout: fixed;
       }
@@ -117,18 +133,8 @@
         border-bottom: 1px solid var(--border-light);
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
       }
-      /* Column widths - must match between header and body tables */
-      th:nth-child(1), td:nth-child(1) { width: 25%; } /* Title */
-      th:nth-child(2), td:nth-child(2) { width: 15%; } /* Author */
-      th:nth-child(3), td:nth-child(3) { width: 5%; }  /* Lang */
-      th:nth-child(4), td:nth-child(4) { width: 7%; }  /* Sale */
-      th:nth-child(5), td:nth-child(5) { width: 7%; }  /* Retail */
-      th:nth-child(6), td:nth-child(6) { width: 8%; }  /* Duration */
-      th:nth-child(7), td:nth-child(7) { width: 6%; }  /* Hr/$ */
-      th:nth-child(8), td:nth-child(8) { width: 12%; } /* Series */
-      th:nth-child(9), td:nth-child(9) { width: 4%; }  /* # */
-      th:nth-child(10), td:nth-child(10) { width: 7%; } /* Status */
       th {
         background: var(--bg-header);
         font-weight: 600;
@@ -149,7 +155,8 @@
       th.num, td.num { text-align: right; }
       tr:hover { background: var(--bg-hover); }
       .title-cell { min-width: 250px; }
-      .subtitle { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+      .price-date { display: inline-block; width: 85px; }
+      .subtitle { font-size: 12px; color: var(--text-secondary); }
       .on-sale { color: var(--on-sale); font-weight: 500; }
       .off-sale { color: var(--off-sale); }
       a { color: var(--link); text-decoration: none; }

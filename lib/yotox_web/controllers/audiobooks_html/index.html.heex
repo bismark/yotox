@@ -14,34 +14,64 @@
   </select>
   <select id="status-filter">
     <option value="">All</option>
-    <option value="on_sale">On Sale</option>
+    <option value="on_sale" selected>On Sale</option>
     <option value="off_sale">Off Sale</option>
   </select>
-  <span class="count">Showing <span id="count">{@count}</span> audiobooks</span>
+  <span class="count">Showing <span id="count">{@count}</span> audiobooks · Updated {@deployed_at}</span>
+  <div class="export-buttons">
+    <button type="button" id="export-filtered">Export Filtered</button>
+    <button type="button" id="export-all">Export All</button>
+  </div>
 </div>
 
-<div class="table-container" id="scroll-container">
-  <table id="audiobooks-table">
-    <thead>
-      <tr>
-        <th data-sort="title">Title</th>
-        <th data-sort="authors">Author</th>
-        <th data-sort="language">Lang</th>
-        <th data-sort="sale_price" class="num">Sale</th>
-        <th data-sort="retail_price" class="num">Retail</th>
-        <th data-sort="duration_seconds" class="num">Duration</th>
-        <th data-sort="hours_per_dollar" class="num">Hr/$</th>
-        <th data-sort="series_name">Series</th>
-        <th data-sort="series_num" class="num">#</th>
-        <th data-sort="on_sale">Status</th>
-      </tr>
-    </thead>
-  </table>
-  <div id="virtual-container">
-    <div id="virtual-spacer"></div>
-    <table id="virtual-table">
-      <tbody id="tbody"></tbody>
+<div class="table-wrapper">
+  <div class="table-container" id="scroll-container">
+    <table id="audiobooks-table">
+      <colgroup>
+        <col style="width: 23%">
+        <col style="width: 14%">
+        <col style="width: 5%">
+        <col style="width: 6%">
+        <col style="width: 7%">
+        <col style="width: 7%">
+        <col style="width: 5%">
+        <col style="width: 15%">
+        <col style="width: 3%">
+        <col style="width: 11%">
+      </colgroup>
+      <thead>
+        <tr>
+          <th data-sort="title">Title</th>
+          <th data-sort="authors">Author</th>
+          <th data-sort="language">Lang</th>
+          <th data-sort="sale_price" class="num">Sale</th>
+          <th data-sort="retail_price" class="num">Retail</th>
+          <th data-sort="duration_seconds" class="num">Duration</th>
+          <th data-sort="hours_per_dollar" class="num">Hr/$</th>
+          <th data-sort="series_name">Series</th>
+          <th data-sort="series_num" class="num">#</th>
+          <th data-sort="price_updated_at">Price Changed</th>
+        </tr>
+      </thead>
     </table>
+    <div id="virtual-container">
+      <div id="virtual-spacer"></div>
+      <table id="virtual-table">
+        <colgroup>
+          <col style="width: 23%">
+          <col style="width: 14%">
+          <col style="width: 5%">
+          <col style="width: 6%">
+          <col style="width: 7%">
+          <col style="width: 7%">
+          <col style="width: 5%">
+          <col style="width: 15%">
+          <col style="width: 3%">
+          <col style="width: 11%">
+        </colgroup>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
   </div>
 </div>
 
@@ -63,7 +93,7 @@
     let sortCol = 'sale_price';
     let sortDir = 1;
     let currentData = [];
-    const ROW_HEIGHT = 45; // approximate row height in pixels
+    const ROW_HEIGHT = 37; // row height in pixels (single line per row)
     const BUFFER = 5; // extra rows to render above/below viewport
 
     function formatPrice(val) {
@@ -94,10 +124,11 @@
       return audiobooks.filter(book => {
         if (search) {
           const titleMatch = book.title?.toLowerCase().includes(search);
+          const subtitleMatch = book.subtitle?.toLowerCase().includes(search);
           const authorMatch = book.authors?.some(a => a.toLowerCase().includes(search));
           const seriesMatch = book.series_name?.toLowerCase().includes(search);
           const isbnMatch = String(book.isbn).includes(search);
-          if (!titleMatch && !authorMatch && !seriesMatch && !isbnMatch) return false;
+          if (!titleMatch && !subtitleMatch && !authorMatch && !seriesMatch && !isbnMatch) return false;
         }
         if (lang && book.language !== lang) return false;
         if (status === 'on_sale' && !book.on_sale) return false;
@@ -145,7 +176,6 @@
     }
 
     function buildPopoverContent(book) {
-      const updated = formatDate(book.last_fetched_at);
       let lines = [];
 
       if (book.lowest_price && book.sale_price > book.lowest_price) {
@@ -160,7 +190,9 @@
         lines.push(`<b>Last sale:</b> ${lastSale} (${lastSaleDate})`);
       }
 
-      lines.push(`<b>Updated:</b> ${updated}`);
+      if (book.last_fetched_at) {
+        lines.push(`<b>Last checked:</b> ${formatDate(book.last_fetched_at)}`);
+      }
 
       return lines.join('<br>');
     }
@@ -170,14 +202,10 @@
     }
 
     function renderRow(book, index) {
-      const statusClass = book.on_sale ? 'on-sale' : 'off-sale';
-      const statusText = book.on_sale ? 'On Sale' : 'Off Sale';
-
+      const fullTitle = book.subtitle ? `${book.title}: ${book.subtitle}` : book.title;
       return `<tr>
-        <td class="title-cell">
-          <a href="${escapeHtml(book.link)}" target="_blank">${escapeHtml(book.title)}</a>
-          ${renderInfoIcon(book, index)}
-          ${book.subtitle ? '<div class="subtitle">' + escapeHtml(book.subtitle) + '</div>' : ''}
+        <td class="title-cell" title="${escapeHtml(fullTitle)}">
+          <a href="${escapeHtml(book.link)}" target="_blank">${escapeHtml(book.title)}</a>${book.subtitle ? '<span class="subtitle">: ' + escapeHtml(book.subtitle) + '</span>' : ''}
         </td>
         <td>${renderAuthors(book.authors)}</td>
         <td>${escapeHtml(book.language) || '-'}</td>
@@ -187,7 +215,7 @@
         <td class="num">${book.hours_per_dollar?.toFixed(2) || '-'}</td>
         <td>${book.series_name ? `<a href="#" class="filter-link" data-filter="${escapeHtml(book.series_name)}">${escapeHtml(book.series_name)}</a>` : '-'}</td>
         <td class="num">${escapeHtml(book.series_num) || '-'}</td>
-        <td class="${statusClass}">${statusText}</td>
+        <td><span class="price-date">${formatDate(book.price_updated_at)}</span>${renderInfoIcon(book, index)}</td>
       </tr>`;
     }
 
@@ -274,7 +302,8 @@
       popover.style.display = 'block';
 
       const rect = icon.getBoundingClientRect();
-      popover.style.left = rect.left + 'px';
+      popover.style.right = (window.innerWidth - rect.right) + 'px';
+      popover.style.left = 'auto';
       popover.style.top = (rect.bottom + 4) + 'px';
     }, true);
 
@@ -283,6 +312,57 @@
         popover.style.display = 'none';
       }
     }, true);
+
+    // CSV Export
+    function escapeCsv(val) {
+      if (val == null) return '';
+      const str = String(val);
+      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+        return '"' + str.replace(/"/g, '""') + '"';
+      }
+      return str;
+    }
+
+    function toCsvRow(book) {
+      return [
+        book.isbn,
+        book.title,
+        book.subtitle || '',
+        (book.authors || []).join('; '),
+        book.language || '',
+        book.sale_price,
+        book.retail_price,
+        book.duration_seconds ? Math.floor(book.duration_seconds / 3600) + 'h ' + Math.floor((book.duration_seconds % 3600) / 60) + 'm' : '',
+        book.hours_per_dollar || '',
+        book.series_name || '',
+        book.series_num || '',
+        book.on_sale ? 'Yes' : 'No',
+        book.price_updated_at || '',
+        book.lowest_price || '',
+        book.lowest_price_at || '',
+        book.link || ''
+      ].map(escapeCsv).join(',');
+    }
+
+    function downloadCsv(data, filename) {
+      const header = 'ISBN,Title,Subtitle,Authors,Language,Sale Price,Retail Price,Duration,Hr/$,Series,#,On Sale,Price Changed,Lowest Price,Lowest Date,Link';
+      const csv = [header, ...data.map(toCsvRow)].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('export-filtered').addEventListener('click', () => {
+      downloadCsv(currentData, 'audiobooks-filtered.csv');
+    });
+
+    document.getElementById('export-all').addEventListener('click', () => {
+      downloadCsv(audiobooks, 'audiobooks-all.csv');
+    });
 
     // Initial render
     render();

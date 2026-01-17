@@ -8,11 +8,12 @@ defmodule Yotox.LibroFM.BookFetcher do
   alias Yotox.LibroRepo
   alias Yotox.Schemas.Audiobook
 
-  @type fetch_result :: :ok | {:error, String.t()}
+  @type fetch_result :: {:ok, atom()} | {:error, String.t()}
 
   @doc """
   Fetches audiobook details and pricing, then stores to database.
-  Returns :ok on success, {:error, reason} on failure.
+  Returns {:ok, status} on success where status is :new, :price_changed, or :price_same.
+  Returns {:error, reason} on failure.
   """
   @spec fetch_and_store(integer()) :: fetch_result()
   def fetch_and_store(isbn) when is_integer(isbn) do
@@ -40,48 +41,46 @@ defmodule Yotox.LibroFM.BookFetcher do
         last_fetched_at: now
       }
 
-      upsert_audiobook_with_price(audiobook_attrs, sale_price, retail_price, is_on_sale, now)
-      :ok
+      status = upsert_audiobook_with_price(audiobook_attrs, sale_price, retail_price, is_on_sale, now)
+      {:ok, status}
     end
   end
 
   @doc """
   Updates price fields for an existing audiobook.
   Used by VerifyBookPriceWorker to check if books went off-sale.
+  Returns {:ok, status} or :skip.
   """
-  @spec update_price(integer(), Decimal.t() | nil, Decimal.t() | nil, boolean()) :: :ok | :skip
-  def update_price(_isbn, nil, _retail_price, _is_on_sale), do: :skip
-  def update_price(_isbn, _sale_price, nil, _is_on_sale), do: :skip
+  def update_price(_audiobook, nil, _retail_price, _is_on_sale), do: :skip
+  def update_price(_audiobook, _sale_price, nil, _is_on_sale), do: :skip
 
-  def update_price(isbn, sale_price, retail_price, is_on_sale) do
+  def update_price(audiobook, sale_price, retail_price, is_on_sale) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
-    case LibroRepo.get(Audiobook, isbn) do
-      nil ->
-        :skip
+    {price_attrs, status} = build_price_attrs(audiobook, sale_price, retail_price, is_on_sale, now)
+    # Always update last_fetched_at when we verify price
+    price_attrs = Map.put(price_attrs, :last_fetched_at, now)
 
-      audiobook ->
-        price_attrs = build_price_attrs(audiobook, sale_price, retail_price, is_on_sale, now)
+    audiobook
+    |> Audiobook.changeset(price_attrs)
+    |> LibroRepo.update!()
 
-        audiobook
-        |> Audiobook.changeset(price_attrs)
-        |> LibroRepo.update!()
-
-        :ok
-    end
+    {:ok, status}
   end
 
   defp upsert_audiobook_with_price(attrs, nil, _retail_price, _is_on_sale, _now) do
     upsert_audiobook(attrs)
+    :no_price
   end
 
   defp upsert_audiobook_with_price(attrs, _sale_price, nil, _is_on_sale, _now) do
     upsert_audiobook(attrs)
+    :no_price
   end
 
   defp upsert_audiobook_with_price(attrs, sale_price, retail_price, is_on_sale, now) do
     existing = LibroRepo.get(Audiobook, attrs.isbn)
-    price_attrs = build_price_attrs(existing, sale_price, retail_price, is_on_sale, now)
+    {price_attrs, status} = build_price_attrs(existing, sale_price, retail_price, is_on_sale, now)
     full_attrs = Map.merge(attrs, price_attrs)
 
     case existing do
@@ -95,15 +94,38 @@ defmodule Yotox.LibroFM.BookFetcher do
         |> Audiobook.changeset(full_attrs)
         |> LibroRepo.update!()
     end
+
+    status
   end
 
   defp build_price_attrs(existing, sale_price, retail_price, is_on_sale, now) do
+    is_new = is_nil(existing)
+
+    price_changed? =
+      is_new or
+        not Decimal.equal?(sale_price, existing.sale_price || Decimal.new(0)) or
+        not Decimal.equal?(retail_price, existing.retail_price || Decimal.new(0)) or
+        is_on_sale != existing.on_sale
+
+    status =
+      cond do
+        is_new -> :new
+        price_changed? -> :price_changed
+        true -> :price_same
+      end
+
     base_attrs = %{
       sale_price: sale_price,
       retail_price: retail_price,
-      on_sale: is_on_sale,
-      price_updated_at: now
+      on_sale: is_on_sale
     }
+
+    base_attrs =
+      if price_changed? do
+        Map.put(base_attrs, :price_updated_at, now)
+      else
+        base_attrs
+      end
 
     # Update lowest price if this is the new low
     lowest_attrs =
@@ -124,9 +146,12 @@ defmodule Yotox.LibroFM.BookFetcher do
         %{}
       end
 
-    base_attrs
-    |> Map.merge(lowest_attrs)
-    |> Map.merge(last_sale_attrs)
+    attrs =
+      base_attrs
+      |> Map.merge(lowest_attrs)
+      |> Map.merge(last_sale_attrs)
+
+    {attrs, status}
   end
 
   defp upsert_audiobook(attrs) do

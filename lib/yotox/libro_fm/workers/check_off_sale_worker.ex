@@ -13,17 +13,21 @@ defmodule Yotox.LibroFM.Workers.CheckOffSaleWorker do
   alias Yotox.LibroFM.Workers.VerifyBookPriceWorker
 
   @seconds_between_books 2
+  @stale_if_not_fetched_within_hours 12
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"scrape_started_at" => scrape_started_at_str}}) do
-    {:ok, scrape_started_at, _} = DateTime.from_iso8601(scrape_started_at_str)
+  def perform(%Oban.Job{args: %{"scrape_started_at" => _scrape_started_at_str}}) do
+    cutoff = DateTime.utc_now() |> DateTime.add(-@stale_if_not_fetched_within_hours, :hour)
 
-    IO.puts("[CheckOffSaleWorker] Finding books that weren't updated in this scrape...")
+    IO.puts("[CheckOffSaleWorker] Finding on-sale books not fetched in last #{@stale_if_not_fetched_within_hours} hours...")
 
-    # Find books not updated in this scrape
+    # Find on-sale books not fetched recently (same window as FetchGenrePageWorker skip logic)
     stale_isbns =
       from(a in Audiobook,
-        where: a.last_fetched_at < ^scrape_started_at and a.ignored == false,
+        where:
+          a.last_fetched_at < ^cutoff and
+            a.ignored == false and
+            a.on_sale == true,
         select: a.isbn
       )
       |> LibroRepo.all()
