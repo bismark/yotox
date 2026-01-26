@@ -24,20 +24,22 @@
   </div>
 </div>
 
+<div id="measure-container"></div>
 <div class="table-wrapper">
   <div class="table-container" id="scroll-container">
+    <div class="header-wrapper">
     <table id="audiobooks-table">
       <colgroup>
-        <col style="width: 23%">
-        <col style="width: 14%">
+        <col style="width: 25%">
+        <col style="width: 15%">
         <col style="width: 5%">
         <col style="width: 6%">
-        <col style="width: 7%">
-        <col style="width: 7%">
+        <col style="width: 6%">
+        <col style="width: 8%">
         <col style="width: 5%">
-        <col style="width: 15%">
-        <col style="width: 3%">
-        <col style="width: 11%">
+        <col style="width: 14%">
+        <col style="width: 4%">
+        <col style="width: 12%">
       </colgroup>
       <thead>
         <tr>
@@ -54,20 +56,21 @@
         </tr>
       </thead>
     </table>
+    </div>
     <div id="virtual-container">
       <div id="virtual-spacer"></div>
       <table id="virtual-table">
         <colgroup>
-          <col style="width: 23%">
-          <col style="width: 14%">
+          <col style="width: 25%">
+          <col style="width: 15%">
           <col style="width: 5%">
           <col style="width: 6%">
-          <col style="width: 7%">
-          <col style="width: 7%">
+          <col style="width: 6%">
+          <col style="width: 8%">
           <col style="width: 5%">
-          <col style="width: 15%">
-          <col style="width: 3%">
-          <col style="width: 11%">
+          <col style="width: 14%">
+          <col style="width: 4%">
+          <col style="width: 12%">
         </colgroup>
         <tbody id="tbody"></tbody>
       </table>
@@ -93,8 +96,13 @@
     let sortCol = 'sale_price';
     let sortDir = 1;
     let currentData = [];
-    const ROW_HEIGHT = 37; // row height in pixels (single line per row)
-    const BUFFER = 5; // extra rows to render above/below viewport
+    let rowHeights = [];   // heights[i] = height of row i
+    let rowOffsets = [];   // offsets[i] = cumulative height before row i
+    let totalHeight = 0;
+    let lastStartIndex = -1;  // track last rendered range to avoid unnecessary re-renders
+    let lastEndIndex = -1;
+    const BUFFER = 5;      // extra rows to render above/below viewport
+    const measureContainer = document.getElementById('measure-container');
 
     function formatPrice(val) {
       return val != null ? '$' + val.toFixed(2) : '-';
@@ -205,7 +213,8 @@
       const fullTitle = book.subtitle ? `${book.title}: ${book.subtitle}` : book.title;
       return `<tr>
         <td class="title-cell" title="${escapeHtml(fullTitle)}">
-          <a href="${escapeHtml(book.link)}" target="_blank">${escapeHtml(book.title)}</a>${book.subtitle ? '<span class="subtitle">: ' + escapeHtml(book.subtitle) + '</span>' : ''}
+          <a href="${escapeHtml(book.link)}" target="_blank">${escapeHtml(book.title)}</a>
+          ${book.subtitle ? '<span class="subtitle">' + escapeHtml(book.subtitle) + '</span>' : ''}
         </td>
         <td>${renderAuthors(book.authors)}</td>
         <td>${escapeHtml(book.language) || '-'}</td>
@@ -215,31 +224,98 @@
         <td class="num">${book.hours_per_dollar?.toFixed(2) || '-'}</td>
         <td>${book.series_name ? `<a href="#" class="filter-link" data-filter="${escapeHtml(book.series_name)}">${escapeHtml(book.series_name)}</a>` : '-'}</td>
         <td class="num">${escapeHtml(book.series_num) || '-'}</td>
-        <td><span class="price-date">${formatDate(book.price_updated_at)}</span>${renderInfoIcon(book, index)}</td>
+        <td><div class="price-cell">${formatDate(book.price_updated_at)}${renderInfoIcon(book, index)}</div></td>
       </tr>`;
     }
 
-    function renderVisibleRows() {
+    // Measure all row heights and build offset index
+    function measureAllRows() {
+      if (currentData.length === 0) {
+        rowHeights = [];
+        rowOffsets = [0];
+        totalHeight = 0;
+        return;
+      }
+
+      // Create measurement table matching the real table structure
+      const colgroup = document.querySelector('#virtual-table colgroup').outerHTML;
+      const tableWidth = document.getElementById('scroll-container').offsetWidth;
+      measureContainer.style.width = Math.max(1200, tableWidth) + 'px';
+      measureContainer.innerHTML = `<table style="width:100%;table-layout:fixed;border-collapse:collapse;">${colgroup}<tbody></tbody></table>`;
+      const measureTbody = measureContainer.querySelector('tbody');
+
+      // Render all rows to measure
+      measureTbody.innerHTML = currentData.map((book, i) => renderRow(book, i)).join('');
+
+      // Measure each row
+      rowHeights = [];
+      const rows = measureTbody.querySelectorAll('tr');
+      rows.forEach(row => {
+        rowHeights.push(row.offsetHeight);
+      });
+
+      // Build cumulative offset array
+      rowOffsets = [0];
+      for (let i = 0; i < rowHeights.length; i++) {
+        rowOffsets.push(rowOffsets[i] + rowHeights[i]);
+      }
+      totalHeight = rowOffsets[rowOffsets.length - 1];
+
+      // Clear measurement container
+      measureContainer.innerHTML = '';
+    }
+
+    // Binary search to find first visible row
+    function findStartIndex(scrollTop) {
+      let low = 0, high = rowOffsets.length - 1;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (rowOffsets[mid] < scrollTop) {
+          low = mid + 1;
+        } else {
+          high = mid;
+        }
+      }
+      return Math.max(0, low - 1);
+    }
+
+    function renderVisibleRows(force = false) {
+      if (currentData.length === 0 || rowHeights.length === 0) {
+        tbody.innerHTML = '';
+        lastStartIndex = lastEndIndex = -1;
+        return;
+      }
+
       const scrollTop = virtualContainer.scrollTop;
       const viewportHeight = virtualContainer.clientHeight;
 
-      const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - BUFFER);
-      const endIndex = Math.min(currentData.length, Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + BUFFER);
+      // Find visible range using binary search
+      let startIndex = findStartIndex(scrollTop);
+      startIndex = Math.max(0, startIndex - BUFFER);
+
+      let endIndex = startIndex;
+      while (endIndex < currentData.length && rowOffsets[endIndex] < scrollTop + viewportHeight) {
+        endIndex++;
+      }
+      endIndex = Math.min(currentData.length, endIndex + BUFFER);
 
       const visibleData = currentData.slice(startIndex, endIndex);
       tbody.innerHTML = visibleData.map((book, i) => renderRow(book, startIndex + i)).join('');
 
-      // Position the table to show correct rows
-      virtualTable.style.transform = `translateY(${startIndex * ROW_HEIGHT}px)`;
+      // Position the table at the correct offset
+      virtualTable.style.transform = `translateY(${rowOffsets[startIndex]}px)`;
     }
 
     function render() {
       const filtered = getFilteredData();
       currentData = getSortedData(filtered);
+      countEl.textContent = currentData.length;
+
+      // Measure row heights
+      measureAllRows();
 
       // Set spacer height to create scrollable area
-      virtualSpacer.style.height = (currentData.length * ROW_HEIGHT) + 'px';
-      countEl.textContent = currentData.length;
+      virtualSpacer.style.height = totalHeight + 'px';
 
       // Update header sort indicators
       document.querySelectorAll('th[data-sort]').forEach(th => {
@@ -251,11 +327,31 @@
 
       // Reset scroll and render visible rows
       virtualContainer.scrollTop = 0;
-      renderVisibleRows();
+      lastStartIndex = lastEndIndex = -1;
+      renderVisibleRows(true);
     }
 
-    // Virtual scroll handler
-    virtualContainer.addEventListener('scroll', renderVisibleRows);
+    // Virtual scroll handler (passive for better scroll performance)
+    let scrollRAF;
+    virtualContainer.addEventListener('scroll', () => {
+      if (scrollRAF) return;
+      scrollRAF = requestAnimationFrame(() => {
+        scrollRAF = null;
+        renderVisibleRows();
+      });
+    }, { passive: true });
+
+    // Debounced resize handler - re-measure rows when window size changes
+    let resizeTimeout;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(() => {
+        measureAllRows();
+        virtualSpacer.style.height = totalHeight + 'px';
+        lastStartIndex = lastEndIndex = -1;
+        renderVisibleRows(true);
+      }, 200);
+    });
 
     // Event listeners
     searchInput.addEventListener('input', () => { updateClearButton(); render(); });
@@ -364,7 +460,15 @@
       downloadCsv(audiobooks, 'audiobooks-all.csv');
     });
 
-    // Initial render
-    render();
+    // Initial render - wait for layout to settle
+    function initialRender() {
+      // Ensure container has dimensions before measuring
+      if (virtualContainer.clientHeight === 0) {
+        requestAnimationFrame(initialRender);
+        return;
+      }
+      render();
+    }
+    requestAnimationFrame(initialRender);
   })();
 </script>
