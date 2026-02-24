@@ -11,7 +11,14 @@ config :yotox, Oban,
   notifier: Oban.Notifiers.PG,
   peer: Oban.Peers.Global,
   prefix: false,
-  queues: [libro: 1]
+  queues: [libro: 1],
+  plugins: [
+    {Oban.Plugins.Cron,
+     crontab: [
+       # Daily scrape at 6 AM UTC
+       {"0 6 * * *", Yotox.LibroFM.Workers.ScheduledScrapeWorker}
+     ]}
+  ]
 
 config :yotox, YotoxWeb.Endpoint,
   url: [host: "localhost"],
