@@ -41,7 +41,9 @@ defmodule Yotox.LibroFM.BookFetcher do
         last_fetched_at: now
       }
 
-      status = upsert_audiobook_with_price(audiobook_attrs, sale_price, retail_price, is_on_sale, now)
+      status =
+        upsert_audiobook_with_price(audiobook_attrs, sale_price, retail_price, is_on_sale, now)
+
       {:ok, status}
     end
   end
@@ -57,7 +59,9 @@ defmodule Yotox.LibroFM.BookFetcher do
   def update_price(audiobook, sale_price, retail_price, is_on_sale) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
-    {price_attrs, status} = build_price_attrs(audiobook, sale_price, retail_price, is_on_sale, now)
+    {price_attrs, status} =
+      build_price_attrs(audiobook, sale_price, retail_price, is_on_sale, now)
+
     # Always update last_fetched_at when we verify price
     price_attrs = Map.put(price_attrs, :last_fetched_at, now)
 

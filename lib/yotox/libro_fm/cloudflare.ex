@@ -148,7 +148,10 @@ defmodule Yotox.LibroFM.Cloudflare do
       |> Map.new()
       |> Jason.encode!()
 
-    case Req.post(url, headers: api_auth_headers(), form_multipart: [manifest: manifest, branch: "main"]) do
+    case Req.post(url,
+           headers: api_auth_headers(),
+           form_multipart: [manifest: manifest, branch: "main"]
+         ) do
       {:ok, %{status: status, body: body}} when status in 200..299 ->
         deployment_id = get_in(body, ["result", "id"])
         project_url = get_in(body, ["result", "url"])

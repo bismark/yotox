@@ -17,7 +17,9 @@
     <option value="on_sale" selected>On Sale</option>
     <option value="off_sale">Off Sale</option>
   </select>
-  <span class="count">Showing <span id="count">{@count}</span> audiobooks · Updated {@deployed_at}</span>
+  <span class="count">
+    Showing <span id="count">{@count}</span> audiobooks · Updated {@deployed_at}
+  </span>
   <div class="export-buttons">
     <button type="button" id="export-filtered">Export Filtered</button>
     <button type="button" id="export-all">Export All</button>
@@ -28,49 +30,49 @@
 <div class="table-wrapper">
   <div class="table-container" id="scroll-container">
     <div class="header-wrapper">
-    <table id="audiobooks-table">
-      <colgroup>
-        <col style="width: 25%">
-        <col style="width: 15%">
-        <col style="width: 5%">
-        <col style="width: 6%">
-        <col style="width: 6%">
-        <col style="width: 8%">
-        <col style="width: 5%">
-        <col style="width: 14%">
-        <col style="width: 4%">
-        <col style="width: 12%">
-      </colgroup>
-      <thead>
-        <tr>
-          <th data-sort="title">Title</th>
-          <th data-sort="authors">Author</th>
-          <th data-sort="language">Lang</th>
-          <th data-sort="sale_price" class="num">Sale</th>
-          <th data-sort="retail_price" class="num">Retail</th>
-          <th data-sort="duration_seconds" class="num">Duration</th>
-          <th data-sort="hours_per_dollar" class="num">Hr/$</th>
-          <th data-sort="series_name">Series</th>
-          <th data-sort="series_num" class="num">#</th>
-          <th data-sort="price_updated_at">Price Changed</th>
-        </tr>
-      </thead>
-    </table>
+      <table id="audiobooks-table">
+        <colgroup>
+          <col style="width: 25%" />
+          <col style="width: 15%" />
+          <col style="width: 5%" />
+          <col style="width: 6%" />
+          <col style="width: 6%" />
+          <col style="width: 8%" />
+          <col style="width: 5%" />
+          <col style="width: 14%" />
+          <col style="width: 4%" />
+          <col style="width: 12%" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th data-sort="title">Title</th>
+            <th data-sort="authors">Author</th>
+            <th data-sort="language">Lang</th>
+            <th data-sort="sale_price" class="num">Sale</th>
+            <th data-sort="retail_price" class="num">Retail</th>
+            <th data-sort="duration_seconds" class="num">Duration</th>
+            <th data-sort="hours_per_dollar" class="num">Hr/$</th>
+            <th data-sort="series_name">Series</th>
+            <th data-sort="series_num" class="num">#</th>
+            <th data-sort="price_updated_at">Price Changed</th>
+          </tr>
+        </thead>
+      </table>
     </div>
     <div id="virtual-container">
       <div id="virtual-spacer"></div>
       <table id="virtual-table">
         <colgroup>
-          <col style="width: 25%">
-          <col style="width: 15%">
-          <col style="width: 5%">
-          <col style="width: 6%">
-          <col style="width: 6%">
-          <col style="width: 8%">
-          <col style="width: 5%">
-          <col style="width: 14%">
-          <col style="width: 4%">
-          <col style="width: 12%">
+          <col style="width: 25%" />
+          <col style="width: 15%" />
+          <col style="width: 5%" />
+          <col style="width: 6%" />
+          <col style="width: 6%" />
+          <col style="width: 8%" />
+          <col style="width: 5%" />
+          <col style="width: 14%" />
+          <col style="width: 4%" />
+          <col style="width: 12%" />
         </colgroup>
         <tbody id="tbody"></tbody>
       </table>

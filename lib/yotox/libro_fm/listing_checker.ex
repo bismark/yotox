@@ -5,7 +5,8 @@ defmodule Yotox.LibroFM.ListingChecker do
 
   alias Yotox.LibroFM.Api
 
-  @genre_id 3  # Children's audiobooks
+  # Children's audiobooks
+  @genre_id 3
 
   def dump_all_isbns(opts \\ []) do
     genre_id = Keyword.get(opts, :genre_id, @genre_id)
