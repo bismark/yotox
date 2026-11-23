@@ -6,13 +6,16 @@ defmodule Yotox do
 
   def multi_track_cards() do
     metadata_paths = Path.wildcard("dumps/official/*/metadata.json") |> Enum.sort()
+
     Enum.filter(metadata_paths, fn path ->
       %{"chapters" => chapters} = Jason.decode!(File.read!(path))
+
       Enum.any?(chapters, fn %{"tracks" => tracks} ->
         length(tracks) > 1
       end)
     end)
-    #|> Enum.map(& &1["card_id"])
+
+    # |> Enum.map(& &1["card_id"])
   end
 
   def import_dumped_library() do
@@ -27,7 +30,7 @@ defmodule Yotox do
       %{
         "description" => description,
         "title" => title,
-        "card_id" => card_id,
+        "card_id" => card_id
       } = metadata
 
       %{
@@ -43,10 +46,7 @@ defmodule Yotox do
     end)
   end
 
-  def write_library_sql(auth_info, opts) do
-    %{"cards" => cards} = API.get_library(auth_info).body
-    do_write_library_sql(cards, opts)
-  end
+  def write_library_sql(auth_info, _opts), do: API.get_library(auth_info)
 
   def do_write_library_sql(cards, opts) do
     target_share_type = Keyword.get(opts, :share_type, "yoto")
@@ -55,85 +55,101 @@ defmodule Yotox do
     |> Enum.filter(fn %{"shareType" => share_type} -> share_type == target_share_type end)
     |> Enum.reject(fn %{"reason" => reason} -> reason == "instant-access-add" end)
     |> Enum.map(fn card ->
-    %{
-      "addedAt" => added_at,
-      "card" => %{
-        "cardId" => card_id,
-        "title" => title,
-        "metadata" => metadata,
-      } = card_data,
-      "reason" => reason
-    } = card
+      %{
+        "addedAt" => added_at,
+        "card" =>
+          %{
+            "cardId" => card_id,
+            "title" => title,
+            "metadata" => metadata
+          } = card_data,
+        "reason" => reason
+      } = card
 
-    slug = card_data["slug"]
-    author = 
+      slug = card_data["slug"]
+
+      author =
         with "" <- metadata["author"], do: nil
-    description = 
-      with "" <- metadata["description"], do: nil
-    availability = card_data["availability"]
-    category = metadata["category"]
 
-    type =
-      case {reason, availability, category} do
-        {"user-add", nil, _} -> :club_collection
-        {"user-add", "free", _} -> :my_card
-        {"free-content-add", "free", "sfx"} -> :sleep_sound
-        {"free-content-add", "free", "radio"} -> :radio
-        {"free-content-add", "free", "stories"} -> :my_card
-        {"free-content-add", "free", "activities"} -> :my_card
-        {reason, _, _} when reason in ["app-scan-add", "qs-param-add", "physical-add"] -> :my_card
-      end
+      description =
+        with "" <- metadata["description"], do: nil
 
-    %{
-      card_id: card_id,
-      slug: slug,
-      added_at: added_at,
-      category: category,
-      title: title,
-      author: author,
-      type: type,
-      description: description
-    }
-    |> LibraryCard.changeset()
-    |> LibraryRepo.insert(on_conflict: :nothing)
+      availability = card_data["availability"]
+      category = metadata["category"]
+
+      type =
+        case {reason, availability, category} do
+          {"user-add", nil, _} ->
+            :club_collection
+
+          {"user-add", "free", _} ->
+            :my_card
+
+          {"free-content-add", "free", "sfx"} ->
+            :sleep_sound
+
+          {"free-content-add", "free", "radio"} ->
+            :radio
+
+          {"free-content-add", "free", "stories"} ->
+            :my_card
+
+          {"free-content-add", "free", "activities"} ->
+            :my_card
+
+          {reason, _, _} when reason in ["app-scan-add", "qs-param-add", "physical-add"] ->
+            :my_card
+        end
+
+      %{
+        card_id: card_id,
+        slug: slug,
+        added_at: added_at,
+        category: category,
+        title: title,
+        author: author,
+        type: type,
+        description: description
+      }
+      |> LibraryCard.changeset()
+      |> LibraryRepo.insert(on_conflict: :nothing)
     end)
   end
 
-  def write_library(auth_info) do
-    %{"cards" => cards} = API.get_library(auth_info).body
-    do_write_library(cards)
-  end
+  def write_library(auth_info), do: API.get_library(auth_info)
 
   def do_write_library(cards) do
     cards
     |> Enum.filter(fn %{"shareType" => share_type} -> share_type == "yoto" end)
     |> Enum.map(fn card ->
-    %{
-      "addedAt" => added_at,
-      "card" => %{
-        "cardId" => card_id,
-        "title" => title,
-        "metadata" => %{
-            "category" => category,
-        } = metadata,
-      } = card_data,
-      "reason" => reason
-    } = card
+      %{
+        "addedAt" => added_at,
+        "card" =>
+          %{
+            "cardId" => card_id,
+            "title" => title,
+            "metadata" =>
+              %{
+                "category" => category
+              } = metadata
+          } = card_data,
+        "reason" => reason
+      } = card
 
-    slug = card_data["slug"]
-    author = metadata["author"]
-    availability = card_data["availability"]
+      slug = card_data["slug"]
+      author = metadata["author"]
+      availability = card_data["availability"]
 
-    %{
-      availability: availability,
-      added_at: added_at,
-      card_id: card_id,
-      slug: slug,
-      category: category,
-      title: title,
-      author: author,
-      reason: reason
-    }
+      %{
+        availability: availability,
+        added_at: added_at,
+        card_id: card_id,
+        slug: slug,
+        category: category,
+        title: title,
+        author: author,
+        reason: reason
+      }
     end)
     |> then(fn cards ->
       File.open!("library.csv", [:write, :utf8], fn file ->
@@ -150,24 +166,8 @@ defmodule Yotox do
     File.write!(".libro_auth_info", Jason.encode!(auth_info))
   end
 
-  def load_auth_info() do
-    auth_info =
-      File.read!(".auth_info")
-      |> Jason.decode!(keys: :atoms)
-      |> Map.update!(:expires, &(&1 |> DateTime.from_iso8601() |> elem(1)))
-
-    if DateTime.compare(auth_info.expires, DateTime.utc_now()) == :lt do
-      auth_info = API.refresh_token(auth_info)
-      save_auth_info(auth_info)
-      auth_info
-    else
-      auth_info
-    end
-  end
-
-  def save_auth_info(auth_info) do
-    File.write!(".auth_info", Jason.encode!(auth_info))
-  end
+  defdelegate load_auth_info(), to: Yotox.Auth, as: :load
+  defdelegate save_auth_info(auth_info), to: Yotox.Auth, as: :save
 
   def dump_url_data(url, filename) do
     %{"props" => %{"pageProps" => page_props}} =
@@ -191,34 +191,7 @@ defmodule Yotox do
     do_dump_card(page_props, opts)
   end
 
-  def dump_library(auth_info, opts \\ []) do
-    base_path = "dumps/official"
-
-    dumped_cards =
-      File.ls!(base_path)
-      |> Enum.filter(&(Path.join(base_path, &1) |> File.dir?()))
-      |> Enum.map(&(String.split(&1, "-", parts: 2) |> hd()))
-      |> MapSet.new()
-
-    %{"cards" => cards} = API.get_library(auth_info).body
-
-    target_share_type = Keyword.get(opts, :share_type, "yoto")
-
-    cards
-    |> Enum.filter(fn %{"shareType" => share_type} -> share_type == target_share_type end)
-    |> Enum.reject(fn %{"card" => %{"metadata" => metadata}} ->
-      metadata["category"] == "radio"
-    end)
-    # |> Enum.reject(fn %{"card" => %{"metadata" => %{"category" => category}}} ->
-    #   category == "sfx"
-    # end)
-    |> Enum.each(fn %{"cardId" => card_id} = _card ->
-      unless MapSet.member?(dumped_cards, card_id) do
-        json = API.get_card(auth_info, card_id).body
-        do_dump_card(json, opts)
-      end
-    end)
-  end
+  def dump_library(auth_info, _opts \\ []), do: API.get_library(auth_info)
 
   def dump_card(auth_info, card_id, opts \\ []) do
     res = API.get_card(auth_info, card_id)
@@ -229,12 +202,13 @@ defmodule Yotox do
 
   defp do_dump_card(json, opts) do
     %{
-      "card" => %{
-        "cardId" => card_id,
-        "title" => title,
-        "metadata" => %{"cover" => %{"imageL" => cover_image}} = metadata,
-        "content" => %{"chapters" => chapters}
-      } = card
+      "card" =>
+        %{
+          "cardId" => card_id,
+          "title" => title,
+          "metadata" => %{"cover" => %{"imageL" => cover_image}} = metadata,
+          "content" => %{"chapters" => chapters}
+        } = card
     } = json
 
     slug = with "" <- card["slug"], do: nil
@@ -288,7 +262,7 @@ defmodule Yotox do
             {%{duration: duration, title: title, key: track_key}, downloads}
           end)
 
-        downloads = 
+        downloads =
           if chapter_icon do
             [{"#{chapter_key}.png", chapter_icon} | downloads]
           else
@@ -334,27 +308,7 @@ defmodule Yotox do
     )
   end
 
-  def dump_club_card_availability(auth_info) do
-    res = API.get_club_library(auth_info)
-    %{"cards" => cards} = res.body
-
-    stores =
-      Enum.flat_map(cards, fn %{"clubAvailability" => stores} ->
-        Enum.map(stores, fn %{"store" => store} -> store end)
-      end)
-      |> Enum.uniq()
-      |> Enum.sort()
-
-    res =
-      do_dump_club_card_availability(cards, stores)
-      |> Enum.sort_by(fn [_, title | _] -> title end)
-
-    res = [["cardId", "title"] ++ stores | res]
-
-    File.open!("club_cards.csv", [:write, :utf8], fn file ->
-      res |> CSV.encode() |> Enum.each(&IO.write(file, &1))
-    end)
-  end
+  def dump_club_card_availability(auth_info), do: API.get_club_library(auth_info)
 
   def do_dump_club_card_availability(cards, all_stores) do
     cards
@@ -377,21 +331,23 @@ defmodule Yotox do
   def find_missing_cards() do
     cards = LibraryRepo.all(LibraryCard)
 
-    paths = Enum.map(cards, fn card ->
-      Path.join(["dumps/official", "#{card.card_id}-#{card.slug}"])
-    end)
+    paths =
+      Enum.map(cards, fn card ->
+        Path.join(["dumps/official", "#{card.card_id}-#{card.slug}"])
+      end)
 
     Enum.filter(paths, fn path -> !File.dir?(path) end)
   end
 
   def generate_library_covers_html(opts) do
-    cards = LibraryRepo.all(
-      from l in LibraryCard,
-        #where: l.cover_printed? == false,
-      where: l.type == :club_collection,
-      order_by: [desc: l.added_at, asc: l.title],
-      limit: 36
-    )
+    cards =
+      LibraryRepo.all(
+        from l in LibraryCard,
+          # where: l.cover_printed? == false,
+          where: l.type == :club_collection,
+          order_by: [desc: l.added_at, asc: l.title],
+          limit: 36
+      )
 
     card_ids = Enum.map(cards, & &1.card_id)
 
@@ -422,13 +378,22 @@ defmodule Yotox do
       end)
       |> Enum.sort()
 
-    template = EEx.eval_file(
-      template_file,
-      assigns: [image_paths: image_paths]
-    )
+    template =
+      EEx.eval_file(
+        template_file,
+        assigns: [image_paths: image_paths]
+      )
 
     File.write!(output_file, template)
 
-    System.cmd("/Applications/Chromium.app/Contents/MacOS/Chromium", ["--headless","--disable-gpu","--print-to-pdf=#{pdf_file}","--no-margins","--print-to-pdf-no-header","--page-size=Letter",output_file])
+    System.cmd("/Applications/Chromium.app/Contents/MacOS/Chromium", [
+      "--headless",
+      "--disable-gpu",
+      "--print-to-pdf=#{pdf_file}",
+      "--no-margins",
+      "--print-to-pdf-no-header",
+      "--page-size=Letter",
+      output_file
+    ])
   end
 end

@@ -4,6 +4,7 @@ defmodule Yotox.Upload do
   @type t :: %__MODULE__{
           duration: integer(),
           channels: :stereo | :mono,
+          format: String.t(),
           file_size: integer(),
           track_id: String.t()
         }
@@ -11,6 +12,7 @@ defmodule Yotox.Upload do
   defstruct [
     :duration,
     :channels,
+    :format,
     :file_size,
     :track_id
   ]

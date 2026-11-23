@@ -55,12 +55,32 @@ defmodule Yotox.VttParser do
   end
 
   @word_numbers %{
-    "one" => 1, "two" => 2, "three" => 3, "four" => 4, "five" => 5,
-    "six" => 6, "seven" => 7, "eight" => 8, "nine" => 9, "ten" => 10,
-    "eleven" => 11, "twelve" => 12, "thirteen" => 13, "fourteen" => 14,
-    "fifteen" => 15, "sixteen" => 16, "seventeen" => 17, "eighteen" => 18,
-    "nineteen" => 19, "twenty" => 20, "thirty" => 30, "forty" => 40,
-    "fifty" => 50, "sixty" => 60, "seventy" => 70, "eighty" => 80,
+    "one" => 1,
+    "two" => 2,
+    "three" => 3,
+    "four" => 4,
+    "five" => 5,
+    "six" => 6,
+    "seven" => 7,
+    "eight" => 8,
+    "nine" => 9,
+    "ten" => 10,
+    "eleven" => 11,
+    "twelve" => 12,
+    "thirteen" => 13,
+    "fourteen" => 14,
+    "fifteen" => 15,
+    "sixteen" => 16,
+    "seventeen" => 17,
+    "eighteen" => 18,
+    "nineteen" => 19,
+    "twenty" => 20,
+    "thirty" => 30,
+    "forty" => 40,
+    "fifty" => 50,
+    "sixty" => 60,
+    "seventy" => 70,
+    "eighty" => 80,
     "ninety" => 90
   }
 
@@ -77,7 +97,8 @@ defmodule Yotox.VttParser do
         [_, number] = match
         %{chapter_number: String.to_integer(number), timestamp: cue.start}
 
-      match = Regex.run(~r/[Cc][Hh][Aa][Pp][Tt][Ee][Rr]\s+([a-zA-Z]+(?:\s+[a-zA-Z]+)?)/, clean_text) ->
+      match =
+          Regex.run(~r/[Cc][Hh][Aa][Pp][Tt][Ee][Rr]\s+([a-zA-Z]+(?:\s+[a-zA-Z]+)?)/, clean_text) ->
         [_, word_num] = match
         %{chapter_number: parse_word_number(word_num), timestamp: cue.start}
 
@@ -119,6 +140,7 @@ defmodule Yotox.VttParser do
       case Regex.run(~r/^([\d.]+)\s+[\d.]+\s+Chapter\s+(\d+)/, line) do
         [_, seconds, num] ->
           [{String.to_integer(num), String.to_float(seconds)}]
+
         _ ->
           []
       end
@@ -153,18 +175,28 @@ defmodule Yotox.VttParser do
 
     chapters =
       chapters
-      |> Enum.map(fn {n, secs} -> %{chapter_number: n, timestamp: ms_to_timestamp(trunc(secs * 1000))} end)
+      |> Enum.map(fn {n, secs} ->
+        %{chapter_number: n, timestamp: ms_to_timestamp(trunc(secs * 1000))}
+      end)
 
     chapters_with_end = add_end_times(chapters, m4b_path)
 
-    Enum.each(chapters_with_end, fn %{chapter_number: n, timestamp: start_ts, end_timestamp: end_ts} ->
+    Enum.each(chapters_with_end, fn %{
+                                      chapter_number: n,
+                                      timestamp: start_ts,
+                                      end_timestamp: end_ts
+                                    } ->
       output_path = Path.join(output_dir, "chapter_#{n}.m4b")
 
       args = [
-        "-i", m4b_path,
-        "-ss", start_ts,
-        "-to", end_ts,
-        "-c", "copy",
+        "-i",
+        m4b_path,
+        "-ss",
+        start_ts,
+        "-to",
+        end_ts,
+        "-c",
+        "copy",
         "-y",
         output_path
       ]
@@ -193,13 +225,17 @@ defmodule Yotox.VttParser do
   end
 
   defp get_duration(m4b_path) do
-    {output, 0} = System.cmd("ffprobe", [
-      "-v", "error",
-      "-show_entries", "format=duration",
-      "-of", "default=noprint_wrappers=1:nokey=1",
-      "-sexagesimal",
-      m4b_path
-    ])
+    {output, 0} =
+      System.cmd("ffprobe", [
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        "-sexagesimal",
+        m4b_path
+      ])
 
     output
     |> String.trim()

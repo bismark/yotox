@@ -3,6 +3,7 @@ defmodule Yotox.Track do
           duration: integer(),
           title: String.t(),
           channels: :stereo | :mono,
+          format: String.t() | :aac,
           file_size: integer(),
           icon_id: String.t(),
           track_id: String.t()
@@ -14,6 +15,7 @@ defmodule Yotox.Track do
     :channels,
     :file_size,
     :icon_id,
-    :track_id
+    :track_id,
+    format: :aac
   ]
 end

@@ -6,6 +6,15 @@ defmodule Yotox.LibroFM.Api do
   @base_url "https://libro.fm"
   @user_agent "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"
 
+  # Headers the Libro.fm Android app sends on every request. Without these the
+  # /api/v10/explore/* endpoints return 404.
+  @app_headers [
+    {"user-agent", "okhttp/5.3.2"},
+    {"x-librofm-device", "Pixel 7"},
+    {"x-librofm-osver", "Android 34"},
+    {"x-librofm-appver", "7.35.3"}
+  ]
+
   @type auth_info :: %{
           access_token: String.t(),
           created_at: DateTime.t()
@@ -27,7 +36,7 @@ defmodule Yotox.LibroFM.Api do
       password: password
     }
 
-    res = Req.post!(url, json: body)
+    res = Req.post!(url, json: body, headers: @app_headers)
     %{"access_token" => access_token, "created_at" => created_at} = res.body
 
     %{
@@ -52,12 +61,128 @@ defmodule Yotox.LibroFM.Api do
     Req.get!(url, headers: headers).body
   end
 
+  @doc "Finds an owned audiobook by ISBN in the paginated library."
+  @spec audiobook_by_isbn(auth_info(), isbn()) :: map()
+  def audiobook_by_isbn(auth_info, isbn) do
+    [book] = audiobooks_by_isbn(auth_info, [isbn])
+    book
+  end
+
+  @doc "Finds owned audiobooks in input ISBN order, fetching library pages once."
+  @spec audiobooks_by_isbn(auth_info(), [isbn()]) :: [map()]
+  def audiobooks_by_isbn(auth_info, isbns) do
+    isbns = Enum.map(isbns, &normalize_isbn!/1)
+    library = fetch_lookup_pages(auth_info, :library)
+
+    Enum.map(isbns, fn isbn ->
+      case Enum.filter(library, &(to_string(&1["isbn"]) == isbn)) do
+        [book] ->
+          book
+
+        [] ->
+          raise "ISBN #{isbn} was not found in the Libro.fm library returned for this login."
+
+        _ ->
+          raise "Multiple Libro.fm library entries have ISBN #{isbn}; cannot choose an audiobook."
+      end
+    end)
+  end
+
+  @doc "Fetches audio download metadata by ISBN, preferring packaged M4B when available."
+  @spec download_info(auth_info(), isbn()) :: map()
+  def download_info(auth_info, isbn) do
+    case packaged_m4b_info(auth_info, isbn) do
+      %{"m4b_url" => url} = package when is_binary(url) and url != "" ->
+        %{"download" => package}
+
+      _ ->
+        %{"download" => download_manifest(auth_info, isbn)}
+    end
+  end
+
+  @doc "Fetches the owned book's MP3 download manifest directly by ISBN."
+  def download_manifest(auth_info, isbn) do
+    isbn = normalize_isbn!(isbn)
+
+    response =
+      Req.get!(@base_url <> "/api/v9/download-manifest",
+        headers: auth_headers(auth_info),
+        params: [isbn: isbn]
+      )
+
+    unless response.status == 200 and is_map(response.body) do
+      raise "Libro.fm download manifest failed for ISBN #{isbn} (HTTP #{response.status})."
+    end
+
+    response.body
+  end
+
+  @doc "Fetches packaged M4B metadata, or nil when the book has no ready M4B package."
+  def packaged_m4b_info(auth_info, isbn) do
+    isbn = normalize_isbn!(isbn)
+
+    response =
+      Req.get!(@base_url <> "/api/v10/audiobooks/#{isbn}/packaged_m4b",
+        headers: auth_headers(auth_info)
+      )
+
+    case response.status do
+      200 -> response.body
+      status when status in [202, 204, 404] -> nil
+      status -> raise "Libro.fm M4B lookup failed for ISBN #{isbn} (HTTP #{status})."
+    end
+  end
+
   @spec purchases(auth_info()) :: map()
   def purchases(auth_info) do
     url = @base_url <> "/api/v10/users/purchases"
     headers = auth_headers(auth_info)
 
     Req.get!(url, headers: headers).body
+  end
+
+  defp fetch_lookup_pages(auth_info, :library, page \\ 1, acc \\ []) do
+    response =
+      Req.get!(@base_url <> "/api/v10/library",
+        headers: auth_headers(auth_info),
+        params: [page: page]
+      )
+
+    unless response.status == 200 do
+      raise "Libro.fm library lookup failed (HTTP #{response.status}). Check your Libro.fm login."
+    end
+
+    body = response.body
+
+    unless is_map(body) and is_list(body["audiobooks"]) do
+      raise "Unexpected Libro.fm library response: expected an audiobooks list."
+    end
+
+    total_pages = body["total_pages"]
+
+    unless body["page"] == page and is_integer(total_pages) and total_pages >= 0 do
+      raise "Unexpected Libro.fm library pagination for requested page #{page}."
+    end
+
+    acc = [body["audiobooks"] | acc]
+
+    if page < total_pages do
+      fetch_lookup_pages(auth_info, :library, page + 1, acc)
+    else
+      acc |> Enum.reverse() |> Enum.concat()
+    end
+  end
+
+  @doc false
+  def normalize_isbn!(isbn) do
+    isbn = isbn |> to_string() |> String.replace(~r/[\s-]/, "") |> String.upcase()
+
+    unless Regex.match?(~r/^(?:\d{13}|\d{9}[\dX])$/, isbn) do
+      raise ArgumentError,
+            "ISBN must contain 10 or 13 characters (hyphens and spaces are allowed)"
+    end
+
+    isbn
   end
 
   @spec purchase_info(auth_info(), String.t() | integer()) :: map()
@@ -69,7 +194,7 @@ defmodule Yotox.LibroFM.Api do
   end
 
   defp auth_headers(auth_info) do
-    [{"authorization", "Bearer #{auth_info.access_token}"}]
+    [{"authorization", "Bearer #{auth_info.access_token}"} | @app_headers]
   end
 
   # =============================================================================
@@ -139,7 +264,7 @@ defmodule Yotox.LibroFM.Api do
     extract_prices(schema_data)
   end
 
-  defp maybe_auth_headers(nil), do: []
+  defp maybe_auth_headers(nil), do: @app_headers
   defp maybe_auth_headers(auth_info), do: auth_headers(auth_info)
 
   defp extract_prices(schema_data) do
