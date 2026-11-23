@@ -1,0 +1,25 @@
+import os
+import json
+
+def rename_subdirectories(base_directory):
+    # Traverse through each subdirectory in the base directory
+    for subdir, _, files in os.walk(base_directory):
+        for file in files:
+            if file == 'metadata.json':
+                metadata_path = os.path.join(subdir, file)
+                # Read the metadata.json file
+                with open(metadata_path, 'r') as f:
+                    metadata = json.load(f)
+                    card_id = metadata.get('card_id')
+                    if card_id:
+                        # Generate new directory name
+                        current_name = os.path.basename(subdir)
+                        new_name = f"{card_id}_{current_name}"
+                        new_path = os.path.join(os.path.dirname(subdir), new_name)
+
+                        # Rename the subdirectory
+                        os.rename(subdir, new_path)
+                        print(f"Renamed '{subdir}' to '{new_path}'")
+
+# Replace 'your_base_directory_path' with the actual path to your directory
+rename_subdirectories('your_base_directory_path')

@@ -8,7 +8,7 @@ defmodule Yotox.MommaBearAudio do
       |> Floki.find("h1 a[href=^=\"https://mommabearaudio.com\"]")
       |> Floki.attribute("href")
 
-    slugs =
+    _slugs =
       Enum.map(
         links,
         &(URI.parse(&1) |> Map.fetch!(:path) |> Path.basename() |> String.trim_trailing("-2"))
@@ -53,7 +53,7 @@ defmodule Yotox.MommaBearAudio do
       |> Floki.attribute("href")
       |> hd()
       |> URI.parse()
-      |> then(&%URI{&1 | query: "dl=1"})
+      |> then(fn %URI{} = uri -> %{uri | query: "dl=1"} end)
       |> URI.to_string()
 
     base_path = Path.join(["dumps", "mommabear_audio", slug])
@@ -70,6 +70,6 @@ defmodule Yotox.MommaBearAudio do
     |> Yotox.dump_card_from_url(extra_path: "mommabear_audio", slug: slug, full_backup?: true)
   end
 
-  def import_dumped_card(slug) do
+  def import_dumped_card(_slug) do
   end
 end
