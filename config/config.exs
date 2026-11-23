@@ -2,11 +2,26 @@ import Config
 
 config :yotox, ecto_repos: [Yotox.ClubRepo, Yotox.LibraryRepo, Yotox.LibroRepo]
 
-config :yotox, Yotox.ClubRepo, database: "club_cards.sqlite3"
-config :yotox, Yotox.LibraryRepo, database: "library_cards.sqlite3"
-config :yotox, Yotox.LibroRepo, database: "libro_prices.sqlite3"
+# Put your public Yoto client ID here. YOTO_CLIENT_ID overrides this at runtime.
+config :yotox, :yoto_client_id, "tpc_c1amKAGt4cmu9roMqqQaRH"
+
+config :yotox, Yotox.ClubRepo,
+  database: "club_cards.sqlite3",
+  journal_mode: :wal,
+  busy_timeout: 5_000
+
+config :yotox, Yotox.LibraryRepo,
+  database: "library_cards.sqlite3",
+  journal_mode: :wal,
+  busy_timeout: 5_000
+
+config :yotox, Yotox.LibroRepo,
+  database: "libro_prices.sqlite3",
+  journal_mode: :wal,
+  busy_timeout: 5_000
 
 config :yotox, Oban,
+  engine: Oban.Engines.Lite,
   repo: Yotox.LibroRepo,
   notifier: Oban.Notifiers.PG,
   peer: Oban.Peers.Global,
@@ -17,7 +32,8 @@ config :yotox, Oban,
      crontab: [
        # Daily scrape at 6 AM UTC
        {"0 6 * * *", Yotox.LibroFM.Workers.ScheduledScrapeWorker}
-     ]}
+     ]},
+    {Oban.Plugins.Lifeline, rescue_after: :timer.minutes(5)}
   ]
 
 config :yotox, YotoxWeb.Endpoint,
