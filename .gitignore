@@ -31,3 +31,52 @@ audible-*.tar
 /data
 
 /dumps_backup
+
+# Atomic OAuth token writes, including files left after an interrupted save.
+/.auth_info.tmp-*
+/.yoto_icon_cache.json
+/.yoto_icon_cache.json.tmp-*
+
+# Local credentials and machine-specific tooling.
+/.env
+/.env.*
+!/.env.example
+.DS_Store
+/.elixir_ls/
+/.claude/
+/.agent/
+/.vscode/
+__pycache__/
+*.py[cod]
+
+# Local databases, including SQLite write-ahead logs and backups.
+/*.sqlite3
+/*.sqlite3-*
+/*.sqlite3.backup
+
+# Generated exports, artwork, and downloaded or processed media.
+/club_cards.csv
+/library.csv
+/libro_fm_sale.csv
+/audiobooks.html
+/covers/
+/covers.html
+/covers-full.html
+/covers.pdf
+/covers-full.pdf
+/output.pdf
+/audio.wav
+/output.pcm
+/index.html.zip
+/libro.zip
+/the_wild_robot_parakeet_complete/
+/the_wild_robot_parakeet_split/
+
+# Personal API snapshots, upload state, and experiment notes.
+/brainbot.json
+/nemo.json
+/up.json
+/on_sale.json
+/priv/bom-upload.json
+/chapters.txt
+/derp.txt
