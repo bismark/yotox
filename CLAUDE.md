@@ -30,16 +30,21 @@ Yotox.LibroFM.BookFetcher.fetch_and_store(9780008519919)  # Fetch single book by
 Oban.Job |> Yotox.LibroRepo.all()
 
 # Yoto API
-Yotox.API.login(username, password)
-Yotox.dump_library(auth_info)
+Yotox.API.login()  # Browser OAuth; requires YOTO_CLIENT_ID
+Yotox.API.get_myo_content(auth_info)
+# Library-wide dumps and Club exports have no documented API replacement.
 ```
 
 ## Architecture
 
 **Three SQLite databases** managed via separate Ecto repos:
-- `LibroRepo` (libro_prices.sqlite3) - Audiobook price tracking with `Audiobook` and `PriceObservation` schemas
+- `LibroRepo` (libro_prices.sqlite3) - Audiobook price tracking with `Audiobook` schema
 - `ClubRepo` (club_cards.sqlite3) - Yoto club card availability
 - `LibraryRepo` (library_cards.sqlite3) - Personal Yoto library cards
+
+**Audiobook schema** stores all price data directly:
+- Current: `sale_price`, `retail_price`, `on_sale`, `price_updated_at`
+- Historical: `lowest_price`, `lowest_price_at`, `last_sale_price`, `last_sale_at`
 
 **Libro.fm modules** (`Yotox.LibroFM.*`):
 - `Api` - All API calls (authenticated and public)
@@ -47,8 +52,7 @@ Yotox.dump_library(auth_info)
   - `fetch_prices/1` - Scrapes schema.org pricing
 - `BookFetcher` - Shared logic for fetching and storing
   - `fetch_and_store/1` - Fetches book + pricing, stores to DB
-  - `upsert_audiobook/1` - Insert or update audiobook
-  - `record_price_if_changed/5` - Deduplicates price observations
+  - `update_price/4` - Updates price fields on existing audiobook
 - `Scraper` - Orchestrates scraping via `start_scrape/1`
 - `Formatter` - CSV and HTML export
 
@@ -62,12 +66,12 @@ Workers enqueue follow-up workers with delays (2s spacing) for rate limiting.
 
 **Web interface** at `localhost:4000`:
 - `YotoxWeb.AudiobooksController` - Static HTML with embedded JSON data
-- Vanilla JS for client-side search, filtering, sorting (no LiveView/Tabulator)
-- Uses subqueries to efficiently get latest/lowest prices in single query
+- Vanilla JS for client-side search, filtering, sorting
+- Simple query - all price data is on the audiobooks table
 
 ## Key Patterns
 
-- Price observations only inserted when price changes (deduplication)
+- Price fields update only when values change; lowest_price tracks all-time low
 - Books can be ignored with reason: `manual` (user toggle) or `not_found` (scrape failure)
 - Auth tokens persisted to `.auth_info` and `.libro_auth_info` JSON files
 
